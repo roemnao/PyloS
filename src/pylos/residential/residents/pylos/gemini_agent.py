@@ -16,6 +16,7 @@ log = logging.getLogger(__name__)
 
 EMPTY_REPLY = "Xin lỗi, mình chưa trả lời được câu này."
 CLASSIFY_TIMEOUT = 30  # giây chờ bộ lọc AI mỗi lần gọi
+CLASSIFY_MAX_TOKENS = 1024  # tính cả token "suy nghĩ": thấp quá thì JSON bị cắt giữa chừng
 SEARCH_SYSTEM = (
     "Trả lời ngắn gọn, chính xác bằng tiếng Việt dựa trên kết quả tìm kiếm. Nêu số liệu và ngày tháng nếu có. "
     "Không bịa: không tìm thấy thì nói không tìm thấy."
@@ -72,6 +73,39 @@ class Agent(Protocol):
 def _usage_tokens(response: Any) -> int:
     usage = getattr(response, "usage_metadata", None)
     return int(getattr(usage, "total_token_count", 0) or 0) if usage else 0
+
+
+CLASSIFY_JSON_ONLY = "\n\nChỉ trả về đúng một đối tượng JSON, không viết lời dẫn, không bọc trong ```."
+_JSON_DECODER = json.JSONDecoder()
+
+
+class _Truncated(ValueError):
+    """Câu trả lời bị cắt vì hết token đầu ra: hỏi lại với cùng giới hạn cũng bị cắt, nên không hỏi lại."""
+
+
+def _classify_json(response: Any) -> dict[str, Any]:
+    """Lấy đối tượng JSON từ câu trả lời của bộ lọc. Chịu được lời dẫn và khung ```json bao quanh."""
+    raw = (response.text or "").strip()
+    candidates = getattr(response, "candidates", None) or []
+    finish = str(getattr(candidates[0], "finish_reason", "") or "") if candidates else ""
+    cut = f"Gemini bị cắt vì hết {CLASSIFY_MAX_TOKENS} token đầu ra" if "MAX_TOKENS" in finish else ""
+    if not raw:
+        raise (_Truncated if cut else ValueError)(cut or "Gemini trả về rỗng (có thể bị chặn bởi bộ lọc an toàn hoặc hết token)")
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        data = None
+        for start in (i for i, ch in enumerate(raw) if ch == "{"):
+            try:
+                data, _ = _JSON_DECODER.raw_decode(raw, start)
+                break
+            except ValueError:
+                continue
+        if data is None:
+            raise (_Truncated if cut else ValueError)(f"{cut or 'Gemini không trả JSON'}: {raw[:80]!r}") from None
+    if not isinstance(data, dict):
+        raise ValueError(f"Gemini trả JSON không phải object: {raw[:80]!r}")
+    return data
 
 
 def _rejects_thinking(exc: BaseException) -> bool:
@@ -395,30 +429,36 @@ class GeminiAgent:
         config = self._types.GenerateContentConfig(
             system_instruction=system,
             temperature=0,
-            max_output_tokens=256,
+            max_output_tokens=CLASSIFY_MAX_TOKENS,
             response_mime_type="application/json",
         )
-        attempts = 0
-        while True:
-            attempts += 1
+        spent = 0
+        for round_ in range(2):
+            attempts = 0
+            while True:
+                attempts += 1
+                try:
+                    response, used = await self._generate_any(text, config, models, level="low", timeout=timeout,
+                                                              retry_timeout=False)
+                    break
+                except asyncio.TimeoutError:
+                    if attempts >= 2:
+                        raise TimeoutError(
+                            f"Gemini không trả lời sau {timeout:.0f} giây (đã thử {attempts} lần)") from None
+                    log.warning("Bộ lọc: Gemini chưa trả lời sau %.0f giây, thử lại", timeout)
+            spent += _usage_tokens(response)
             try:
-                response, _ = await self._generate_any(text, config, models, level="low", timeout=timeout,
-                                                       retry_timeout=False)
-                break
-            except asyncio.TimeoutError:
-                if attempts >= 2:
-                    raise TimeoutError(f"Gemini không trả lời sau {timeout:.0f} giây (đã thử {attempts} lần)") from None
-                log.warning("Bộ lọc: Gemini chưa trả lời sau %.0f giây, thử lại", timeout)
-        raw = (response.text or "").strip()
-        if not raw:
-            raise ValueError("Gemini trả về rỗng (có thể bị chặn bởi bộ lọc an toàn hoặc hết token)")
-        try:
-            data = json.loads(raw)
-        except ValueError:
-            raise ValueError(f"Gemini không trả JSON: {raw[:80]!r}") from None
-        if not isinstance(data, dict):
-            raise ValueError(f"Gemini trả JSON không phải object: {raw[:80]!r}")
-        return data, _usage_tokens(response)
+                return _classify_json(response), spent
+            except ValueError as exc:
+                if round_ or isinstance(exc, _Truncated):
+                    raise
+                # Model đôi khi viết lời dẫn ("Here is the JSON requested: ```json") rồi dừng, không có JSON:
+                # hỏi lại một lần, ưu tiên model kế trong chuỗi (temperature 0 nên cùng model dễ lặp lại y hệt).
+                rest = [m for m in models if m != used]
+                models = rest + [used] if rest else [used]
+                config.system_instruction = system + CLASSIFY_JSON_ONLY
+                log.warning("Bộ lọc: %s trả lời không đọc được (%s), hỏi lại bằng %s", used, exc, models[0])
+        raise AssertionError("unreachable")
 
 
 class EchoAgent:

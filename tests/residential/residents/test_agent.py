@@ -254,6 +254,31 @@ async def test_classify_uses_fallback_models():
     assert data == {"reply": True} and models.tried == ["main", "main", "fb1"]
 
 
+def text_response(text):
+    reply = response(text)
+    reply.text = text
+    return reply
+
+
+async def test_classify_reads_json_wrapped_in_prose_and_fences():
+    models = PerModel({}, [text_response('Here is the JSON requested:\n```json\n{"reply": false, "reason": "x"}\n```')])
+    data, _ = await chain_agent(models).classify("s", "t")
+    assert data == {"reply": False, "reason": "x"} and models.tried == ["main"]
+
+
+async def test_classify_asks_next_model_once_when_reply_has_no_json():
+    models = PerModel({}, [text_response("Here is the JSON requested:\n```json"), text_response('{"reply": true}')])
+    data, tokens = await chain_agent(models).classify("s", "t")
+    assert data == {"reply": True} and tokens == 14
+    assert models.tried == ["main", "fb1"]  # hỏi lại bằng model kế, không lặp lại model vừa trả sai
+    assert models.requests[1][2].system_instruction.startswith("s") and "JSON" in models.requests[1][2].system_instruction
+
+    models = PerModel({}, [text_response("Here is the JSON requested:")] * 2)
+    with pytest.raises(ValueError, match="không trả JSON"):
+        await chain_agent(models).classify("s", "t")
+    assert len(models.tried) == 2  # chỉ hỏi lại một lần
+
+
 async def test_empty_reply_falls_back():
     agent, _ = make_agent([response(None)])
     assert (await agent.reply("s", [Turn("user", "x")], CTX)).text == EMPTY_REPLY

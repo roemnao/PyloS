@@ -111,10 +111,10 @@ FIELDS: tuple[FieldSpec, ...] = (
     FieldSpec("FALLBACK_MODELS", "Model dự phòng",
               "Cách nhau dấu phẩy, thử lần lượt khi model đang dùng quá tải (503), hết hạn mức (429), không tồn tại (404) "
               "hoặc hết giờ. Ví dụ gemini-3.5-flash-lite. Để trống = không dự phòng. Mỗi loại việc còn có danh sách "
-              "dự phòng riêng trong modelShift.md (căn hộ bot lọc).", group="Gemini"),
+              "dự phòng riêng trong SOUL.md (căn hộ bot lọc).", group="Gemini"),
     FieldSpec("MODEL_SHIFT", "Bot lọc được đổi model theo loại việc",
               "Bật: bot lọc phân loại tin (việc thường / triết lý, cảm nhận / code) và đổi model + mức suy nghĩ theo bảng hồ sơ "
-              "trong modelShift.md; chat giữ model đó cho tới lần đổi sau. Trong chat dùng /model fixed để khóa riêng chat đó. "
+              "trong SOUL.md; chat giữ model đó cho tới lần đổi sau. Trong chat dùng /model fixed để khóa riêng chat đó. "
               "Tắt: luôn dùng model và mức suy nghĩ chung ở trên.", kind="bool", group="Gemini"),
     FieldSpec("HISTORY_TURNS", "Số lượt hội thoại đưa vào prompt", kind="int", group="Gemini"),
     FieldSpec("REPLY_SPLIT", "Tách câu trả lời nhiều dòng",
@@ -159,7 +159,7 @@ FIELDS: tuple[FieldSpec, ...] = (
               "Dùng cho model Cloudflare Workers AI (ví dụ tạo ảnh). Lấy ở dash.cloudflare.com > Workers & Pages > Overview. "
               "Key nào dùng được model nào ghi ở model_keys.md (lobby/office/model_calls).", group="Cloudflare"),
     FieldSpec("IMAGE_GEN", "Cho bot tạo ảnh",
-              "Bật: bot tạo ảnh khi được nhờ (tool tao_anh). Cần key Cloudflare và model nhiệm vụ image trong modelShift.md.",
+              "Bật: bot tạo ảnh khi được nhờ (tool tao_anh). Cần key Cloudflare và model nhiệm vụ image trong SOUL.md.",
               kind="bool", group="Tạo ảnh"),
     FieldSpec("IMAGE_STEPS", "Số bước tạo ảnh", "1-8. Nhiều bước hơn thì tốn hạn mức Cloudflare hơn.", kind="int", group="Tạo ảnh"),
     FieldSpec("IMAGE_PER_DAY", "Số ảnh tối đa mỗi ngày",

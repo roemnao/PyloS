@@ -71,16 +71,12 @@ async def test_filter_uses_apartment_instructions_else_default(tmp_path):
         assert agent.systems == [FILTER_SYSTEM.format(names="bot, Bot")]
 
 
-def test_shipped_soul_matches_default_prompt():
-    workspace = FilterInstructions(PROJECT_ROOT / "src/pylos/residential/residents/filter/workspace")
-    soul = workspace.doc("SOUL.md").replace("{names}", "bot")
-    assert soul == FILTER_SYSTEM.format(names="bot")  # file mẫu giữ đúng chỉ dẫn mặc định
-
-
-def test_shipped_model_shift_guide_covers_every_profile():
+def test_shipped_soul_is_the_only_doc_and_covers_filter_and_profiles():
     from pylos.lobby.dispatch.shared.config import SHIFT_PROFILES
 
     workspace = FilterInstructions(PROJECT_ROOT / "src/pylos/residential/residents/filter/workspace")
-    guide = workspace.doc("modelShift.md")
-    assert all(f"`{name}`" in guide for name in SHIFT_PROFILES)
-    assert "SOUL.md" in workspace.text("bot") and "modelShift.md" in workspace.text("bot")  # bot lọc đọc cả hai
+    assert [name for name, _ in workspace.docs()] == ["SOUL.md"]
+    text = workspace.text("Mèo")
+    assert '"Mèo"' in text and '{"reply": true' in text and "{names}" not in text
+    guide = workspace.shift_guide()
+    assert all(f"`{name}`" in guide for name in SHIFT_PROFILES) and '"reply"' not in guide

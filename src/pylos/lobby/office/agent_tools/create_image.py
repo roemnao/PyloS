@@ -1,4 +1,4 @@
-"""Tool tao_anh: bot tạo ảnh từ lời mô tả (model theo nhiệm vụ `image` trong modelShift.md, key theo model_keys.md).
+"""Tool tao_anh: bot tạo ảnh từ lời mô tả (model theo nhiệm vụ `image` trong SOUL.md, key theo model_keys.md).
 
 Tool tạo ảnh, lưu vào túp lều của chat (tự xoá cùng ảnh người dùng gửi) rồi đưa vào ToolContext.outbox;
 Bot gửi ảnh vào chat sau khi model trả lời. Tool ẩn khỏi model khi IMAGE_GEN tắt hoặc chưa có key dùng được."""
