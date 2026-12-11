@@ -42,11 +42,24 @@ async def test_trigger_is_case_insensitive_and_needs_word_boundary(make_bot, age
     assert [c[1][-1].text for c in agent.calls] == ["hello"]
 
 
-async def test_bare_trigger_asks_what_to_do(make_bot, zalo, agent):
+async def test_bare_trigger_lets_ai_answer_from_recent_messages(make_bot, zalo, agent):
     bot = make_bot(ALLOWED_CHAT_IDS=GROUP)
+    await send(bot, event("mai mấy giờ họp nhỉ", name="Bình"))  # bot không được gọi, nhưng là ngữ cảnh
     await send(bot, event("/bot"))
-    assert agent.calls == []
-    assert zalo.texts(GROUP) == ["Bạn cần mình giúp gì?"]
+    _, turns, _ = agent.calls[0]
+    assert "chỉ gọi bạn" in turns[-1].text and "Bình: mai mấy giờ họp nhỉ" in turns[-1].text
+    assert "An: /bot" not in turns[-1].text  # chính tin đang xét không nằm trong ngữ cảnh
+    assert zalo.texts(GROUP) == ["trả lời"]
+    # Lời dặn và ngữ cảnh chỉ dùng một lượt: session không lưu.
+    await send(bot, event("/bot cảm ơn"))
+    assert [t.text for t in agent.calls[1][1]] == ["(gọi bạn, không viết gì thêm)", "trả lời", "cảm ơn"]
+
+
+async def test_bare_trigger_is_rate_limited(make_bot, zalo, agent):
+    bot = make_bot(ALLOWED_CHAT_IDS=GROUP, USER_RATE_PER_MIN="1")
+    await send(bot, event("/bot"))
+    await send(bot, event("/bot"))
+    assert len(agent.calls) == 1 and zalo.texts(GROUP) == ["trả lời"]
 
 
 async def test_mode_all_lets_ai_filter_decide(make_bot, agent):
@@ -369,6 +382,36 @@ async def test_tagging_personal_account_answers_and_strips_tag(tmp_path, agent):
     await bot.handle_message(to_incoming("m2", "u1", "meo u nghĩ sao?", {"ts": str(now_ms() + 1000)}, GROUP, True, "me-1"))
     await bot.drain()
     assert [c[1][-1].text for c in agent.calls] == ["tóm tắt giúp", "meo u nghĩ sao?"]
+
+
+async def test_bare_tag_reads_quoted_message(tmp_path, agent):
+    from pylos.residential.residents.pylos import PromptBuilder
+    from pylos.residential.residents.pylos.message_handler import Bot
+    from pylos.gate.main_gate.zalo.personal_account import to_incoming
+
+    from conftest import FakeZalo, make_settings
+
+    class PersonalFake(FakeZalo):
+        self_id, self_name = "me-1", "Mèo Ú"
+
+    settings = make_settings(tmp_path, ALLOWED_CHAT_IDS=GROUP, BOT_NAMES="")
+    bot = Bot(settings, PersonalFake(), agent, PromptBuilder(settings.workspace_dir), retry_delay=0)
+    quotes = [
+        {"ownerId": "u2", "fromD": "Bình", "msg": "thủ đô Úc là gì?", "attach": ""},
+        {"ownerId": "me-1", "fromD": "Mèo Ú", "msg": "Là Canberra.", "attach": ""},
+        {"ownerId": "u2", "fromD": "Bình", "msg": "", "attach": '{"title": "", "href": "https://x/a.jpg"}'},
+        None,
+    ]
+    for i, quote in enumerate(quotes):
+        obj = {"dName": "An", "ts": str(now_ms() + 1000), "quote": quote,
+               "mentions": [{"uid": "me-1", "pos": 0, "len": 6}]}
+        await bot.handle_message(to_incoming(f"m{i}", "u1", "@Mèo Ú", obj, GROUP, True, "me-1"))
+    await bot.drain()
+    texts = [c[1][-1].text for c in agent.calls]
+    assert "[Đang trả lời tin của Bình: thủ đô Úc là gì?]" in texts[0]
+    assert "[Đang trả lời tin của chính bạn: Là Canberra.]" in texts[1]
+    assert "[Đang trả lời tin của Bình: (tin không có chữ" in texts[2]
+    assert "Đang trả lời tin" not in texts[3]
 
 
 async def test_leader_lets_chosen_people_assign_in_that_group_only(make_bot, zalo, agent):
