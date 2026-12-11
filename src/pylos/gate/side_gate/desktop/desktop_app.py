@@ -21,7 +21,7 @@ from typing import Any
 
 from pylos.gate.side_gate.vps import bot_process, remote_server
 from pylos.lobby.dispatch.shared.first_run_setup import ensure_admin_token, ensure_home
-from pylos.lobby.dispatch.shared.config import APP_HOME, ENV_FILE, ConfigError, Settings
+from pylos.lobby.dispatch.shared.config import APP_HOME, ENV_FILE, ConfigError, Settings, is_frozen
 from pylos.gate.main_gate.logs.log_files import setup_logging
 from pylos.lobby.dispatch.lifecycle.process_lock import AlreadyRunning, InstanceLock
 from pylos.lobby.dispatch.shared.userdata_paths import APP_WINDOW_PROFILE_DIR, GUI_LOCK_FILE, PENDING_UPDATES_FILE, SHOW_WINDOW_REQUEST, UPDATE_REQUEST
@@ -90,7 +90,7 @@ class Desktop:
         from pylos.management.owner.admin_web.admin_web_server import AdminContext, create_app
 
         self.port = _free_port(self.settings.admin_port)
-        app = create_app(AdminContext(ENV_FILE, APP_HOME), self.port)
+        app = create_app(AdminContext(ENV_FILE, APP_HOME, restart=self.relaunch), self.port)
         self.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=self.port, log_config=None, access_log=False))
         threading.Thread(target=self.server.run, name="admin-server", daemon=True).start()
         deadline = time.monotonic() + 15
@@ -232,11 +232,20 @@ class Desktop:
             bot_process.restart(settings, bot_process.ADMIN)
         if self.tray is not None:
             self.tray.notify(result.message.splitlines()[0] + " Đang mở lại ứng dụng…")
-        # Mở bản mới (nó chờ bản này thoát để nhận khoá), rồi thoát bản này.
-        args = [sys.executable, "-m", "bot", "gui", "--after-update"]
+        self.relaunch()
+
+    def relaunch(self) -> None:
+        """Mở bản mới của ứng dụng (nó chờ bản này thoát để nhận khoá), rồi thoát bản này.
+
+        Dùng sau khi cập nhật và cho nút "Khởi động lại giao diện" (server giao diện nằm trong ứng dụng này).
+        """
+        args = [sys.executable, "gui", "--after-update"] if is_frozen() else [sys.executable, "-m", "bot", "gui", "--after-update"]
         if self.window is None or self.tray_only:
             args.append("--tray")
-        kwargs = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+        kwargs: dict[str, Any] = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+        if is_frozen():
+            # Exe một file: bản mới phải tự giải nén riêng, không dùng chung thư mục tạm sắp bị xoá của bản này.
+            kwargs["env"] = {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
         subprocess.Popen(args, cwd=APP_HOME, **kwargs)
         self.quit()
 

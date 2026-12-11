@@ -361,6 +361,31 @@ def restart(settings: Settings, service: Service = BOT) -> Result:
     return result if not result.ok else start(settings, service)
 
 
+# ---------- giao diện tự khởi động lại (nút trên trang Máy chủ) ----------
+
+# Mã thoát khi giao diện trên VPS tự khởi động lại: pylos-admin.service đặt Restart=on-failure nên systemd
+# bật lại nó sau RestartSec với code mới; không cần quyền systemctl (pylos-admin có NoNewPrivileges, VPS không có polkit).
+EXIT_ADMIN_RESTART = 3
+
+
+def under_systemd() -> bool:
+    """True nếu tiến trình này là một service của systemd (systemd đặt INVOCATION_ID cho mọi service)."""
+    return os.name != "nt" and bool(os.environ.get("INVOCATION_ID"))
+
+
+def relaunch_admin(settings: Settings) -> None:
+    """Gọi TRONG tiến trình giao diện (`bot admin run`): nhường chỗ cho bản mới rồi thoát ngay.
+
+    - systemd (VPS): thoát với mã lỗi, systemd tự bật lại.
+    - còn lại: bật `bot admin` mới rồi thoát; bản mới chờ khoá data/admin.lock (tối đa 2 giây) nên nhận được
+      sau khi bản này thoát. Không dùng `admin restart` từ tiến trình con vì taskkill /T sẽ giết luôn nó.
+    """
+    if not under_systemd():
+        clear_pid(settings, ADMIN)
+        _spawn(ADMIN)
+    os._exit(EXIT_ADMIN_RESTART if under_systemd() else 0)
+
+
 def _registry_autostart() -> bool:
     """Mục "Khởi động cùng Windows" của ứng dụng quản lý (khay hệ thống)."""
     try:

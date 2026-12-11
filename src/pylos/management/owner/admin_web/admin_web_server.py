@@ -19,7 +19,7 @@ import os
 import re
 import threading
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from fastapi import Body, FastAPI, HTTPException, Request
 from starlette.background import BackgroundTask
@@ -66,9 +66,11 @@ SECURITY_HEADERS = {
 class AdminContext:
     """Đọc lại .env ở mỗi yêu cầu để trang Cài đặt có hiệu lực ngay trong giao diện."""
 
-    def __init__(self, env_path: Path, base_dir: Path) -> None:
+    def __init__(self, env_path: Path, base_dir: Path, restart: Callable[[], None] | None = None) -> None:
         self.env_path = env_path
         self.base_dir = base_dir
+        # Ứng dụng quản lý (cửa sổ + khay) chứa server này thì tự mở lại chính nó; None = `bot admin` chạy riêng.
+        self.restart = restart
 
     def settings(self) -> Settings:
         return Settings.from_env({**os.environ, **settings_file.read_values(self.env_path)}, base_dir=self.base_dir)
@@ -280,6 +282,17 @@ def create_app(ctx: AdminContext, port: int) -> FastAPI:
         except ConfigError as exc:
             return {"ok": False, "message": f"Lỗi cấu hình: {exc}"}
         return {"ok": result.ok, "message": result.message}
+
+    @app.post("/api/admin/restart")
+    def restart_admin() -> dict[str, Any]:
+        """Khởi động lại chính giao diện này (nạp code mới sau khi cập nhật). Trả lời trước, thoát sau 1 giây."""
+        if ctx.restart is not None:
+            threading.Timer(1.0, ctx.restart).start()
+            return {"ok": True, "message": "Ứng dụng quản lý sẽ tự đóng và mở lại sau ít giây."}
+        settings = ctx.settings()
+        threading.Timer(1.0, bot_process.relaunch_admin, [settings]).start()
+        where = "systemd bật lại sau khoảng 5 giây" if bot_process.under_systemd() else "bản mới mở lại sau ít giây"
+        return {"ok": True, "message": f"Giao diện đang khởi động lại ({where}). Trang sẽ tự tải lại."}
 
     @app.get("/api/server")
     def server() -> dict[str, Any]:
@@ -661,7 +674,7 @@ def create_app(ctx: AdminContext, port: int) -> FastAPI:
         if result.changed:
             if bot_process.is_running(settings, bot_process.BOT):
                 message += "\n" + bot_process.restart(settings, bot_process.BOT).message
-            message += "\nKhởi động lại giao diện (python -m bot admin restart) để dùng giao diện mới."
+            message += "\nBấm Khởi động lại giao diện (trang Máy chủ) để dùng giao diện mới."
         return {"ok": True, "message": message}
 
     @app.get("/api/rollback")
