@@ -89,6 +89,7 @@ GUI_LOCK_FILE = "gui.lock"                         # chỉ một ứng dụng qu
 SHOW_WINDOW_REQUEST = "show_window.request"        # nhờ ứng dụng đang chạy hiện cửa sổ
 UPDATE_REQUEST = "update.request"                  # nhờ ứng dụng đang chạy tự cập nhật (nút trên Tổng quan)
 ADMIN_DEVICES_FILE = "admin_devices.json"         # khoá thiết bị (băm) của ứng dụng ở máy khác, cấp khi đăng nhập Gmail
+BOT_WANTED_FILE = "bot_wanted.txt"                 # bot được bật và chưa bị tắt tay: giao diện trên VPS bật lại sau khi khởi động lại
 STANDBY_FILE = "standby.txt"                       # bot đã chuyển sang máy khác: máy này không được bật bot
 HANDOVER_BACKUP_DIR = "handover_backups"           # dữ liệu cũ trước mỗi lần nhận bot từ máy khác
 
