@@ -40,6 +40,15 @@ class Attachment:
 
 
 @dataclass(frozen=True)
+class Quote:
+    """Tin được trích dẫn khi người dùng bấm "Trả lời" một tin khác."""
+
+    owner_id: str
+    name: str
+    text: str  # rỗng nếu tin đó không có chữ (ảnh, nhãn dán...)
+
+
+@dataclass(frozen=True)
 class IncomingMessage:
     event_name: str
     chat_id: str
@@ -56,6 +65,8 @@ class IncomingMessage:
     # Loại tin và tệp đính kèm (ảnh/video/tin thoại...). Tin chữ: kind="text", attachments=().
     kind: str = "text"
     attachments: tuple[Attachment, ...] = ()
+    # Tin đang được trả lời (chỉ acc Zalo cá nhân mới có thông tin này)
+    quote: Quote | None = None
 
     @property
     def has_media(self) -> bool:

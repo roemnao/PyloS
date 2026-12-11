@@ -25,7 +25,7 @@ from pylos.gate.main_gate.zalo.mention_tags import build_mentions
 from pylos.lobby.dispatch.shared.storage import ActivityStore, MemoryDataStore, StateStore
 from pylos.lobby.dispatch.clock.vietnam_time import now_ms
 from pylos.gate.main_gate.zalo.bot_platform_api import ZaloError
-from pylos.gate.main_gate.zalo.incoming_message import TEXT_EVENT, Attachment, IncomingMessage
+from pylos.gate.main_gate.zalo.incoming_message import TEXT_EVENT, Attachment, IncomingMessage, Quote
 from pylos.gate.main_gate.media.image_size import image_size
 from pylos.gate.main_gate.zalo import file_upload
 from pylos.lobby.dispatch.shared.userdata_paths import CHAT_ACTIVITY_FILE
@@ -162,7 +162,21 @@ def to_incoming(
         mentions=_mention_ids(get("mentions")),
         kind=kind,
         attachments=attachments,
+        quote=quote_of(get("quote")),
     )
+
+
+def quote_of(value: Any) -> Quote | None:
+    """Tin được trả lời: message_object.quote = {"ownerId", "fromD", "msg", "attach", ...}.
+
+    `msg` là chữ hoặc chú thích; `attach` là JSON của ảnh / link / tệp. Đọc phòng thủ như attachment_of."""
+    data = _as_dict(value)
+    owner_id = str(data.get("ownerId") or "")
+    if not owner_id:
+        return None
+    attach = _as_dict(data.get("attach"))
+    text = str(data.get("msg") or attach.get("title") or attach.get("description") or "").strip()
+    return Quote(owner_id, str(data.get("fromD") or owner_id), text)
 
 
 def _mention_list(value: Any) -> list[Any]:

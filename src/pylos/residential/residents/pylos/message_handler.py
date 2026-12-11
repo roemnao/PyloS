@@ -30,7 +30,7 @@ from pylos.residential.residents.pylos.gemini_agent import MediaRef
 from pylos.gate.main_gate.zalo.reply_formatting import split_message, split_reply, to_plain_text
 from pylos.lobby.dispatch.clock.vietnam_time import now_ms
 from pylos.gate.main_gate.zalo import IncomingMessage, ZaloError, ZaloUnsupported, parse_updates
-from pylos.lobby.dispatch.shared.data_stores import DailyCounter, clip_words
+from pylos.lobby.dispatch.shared.data_stores import DailyCounter, clip_words, memory_line
 from pylos.lobby.dispatch.shared.userdata_paths import WEB_SEARCH_USAGE_FILE, BOT_STATUS_FILE, CHAT_ACTIVITY_FILE, DAILY_STATS_FILE, FAILED_REPLIES_FILE, GROUP_SETTINGS_FILE, PROCESSED_IDS_FILE, TOKEN_USAGE_FILE
 
 log = logging.getLogger(__name__)
@@ -41,7 +41,13 @@ MEDIA_TOO_LARGE_REPLY = "File quá lớn (tối đa {mb} MB), bạn gửi bản 
 MEDIA_UNSUPPORTED_REPLY = "Mình chưa xem được loại tệp này."
 MEDIA_FAILED_REPLY = "Mình không tải được file, bạn gửi lại giúp mình nhé."
 MEDIA_LABELS = {"photo": "ảnh", "video": "video", "voice": "ghi âm"}
-EMPTY_PROMPT_REPLY = "Bạn cần mình giúp gì?"
+BARE_CALL_TEXT = "(gọi bạn, không viết gì thêm)"  # nội dung ghi vào session khi tin chỉ có @tag hoặc từ gọi bot
+BARE_CALL_NOTE = (
+    "[Ghi chú của hệ thống: người này chỉ gọi bạn chứ không viết nội dung. Hãy dựa vào tin họ đang trả lời (nếu có) và "
+    "các tin gần đây: có câu hỏi hay việc dở dang thì trả lời luôn, không thì đáp ngắn gọn, tự nhiên theo chuyện đang "
+    "nói. Đừng lặp lại nguyên văn câu bạn đã nói.]"
+)
+QUOTE_CHARS = 1000  # tin được trả lời: chỉ đưa cho AI từng này ký tự
 NO_OWNER_HINT = (
     "Bot chưa có chủ. Nếu bạn là người cài bot, hãy điền OWNER_ZALO_ID={user_id} "
     "vào src/pylos/management/owner/secrets/settings.env (hoặc trang Cài đặt) rồi khởi động lại bot."
@@ -365,6 +371,9 @@ class Bot:
     async def _process(self, job: Job) -> None:
         msg = job.msg
         decision = await self._decide(msg)
+        bare_call = decision.passed and not decision.prompt
+        # Đọc trước khi ghi tin mới: ngữ cảnh là các tin TRƯỚC tin đang xét.
+        note = self._bare_call_note(msg.chat_id) if bare_call else ""
         self.memory.add_user(msg.chat_id, msg_id=msg.message_id, uid=msg.from_id, name=msg.from_name,
                              text=msg.text, is_text=msg.is_text, decision=decision.as_record(), kind=msg.kind)
         if msg.is_group:
@@ -375,10 +384,7 @@ class Bot:
             if not msg.is_text and not msg.is_group:
                 await self._say(msg.chat_id, NON_TEXT_REPLY)
             return
-        prompt = decision.prompt or ""
-        if not prompt:
-            await self._say(msg.chat_id, EMPTY_PROMPT_REPLY)
-            return
+        prompt = self._bare_call_prompt(msg) if bare_call else decision.prompt or ""
         if not self.user_limiter.allow(f"{msg.chat_id}:{msg.from_id}") or not self.chat_limiter.allow(msg.chat_id):
             log.warning("Vượt giới hạn tần suất: chat=%s user=%s", msg.chat_id, msg.from_id)
             return
@@ -398,7 +404,21 @@ class Bot:
             if saved is None:
                 return
             prompt = f"{prompt}\n[Tệp đã nhận: {saved.name}]"
-        await self._reply(msg, prompt, decision, media)
+        await self._reply(msg, prompt, decision, media, note=note)
+
+    def _bare_call_prompt(self, msg: IncomingMessage) -> str:
+        """Nội dung cho tin chỉ @tag hoặc gõ từ gọi bot: kèm tin đang được trả lời, nếu có."""
+        quote = msg.quote
+        if quote is None:
+            return BARE_CALL_TEXT
+        who = "chính bạn" if quote.owner_id == self._self_identity()[0] else quote.name
+        text = quote.text[:QUOTE_CHARS] or "(tin không có chữ, bạn không xem được)"
+        return f"{BARE_CALL_TEXT}\n[Đang trả lời tin của {who}: {text}]"
+
+    def _bare_call_note(self, chat_id: str) -> str:
+        """Lời dặn và các tin gần đây, chỉ gửi cho AI ở lượt này (không ghi vào session)."""
+        lines = [memory_line(r, limit=300) for r in self.memory.recent(chat_id, self.settings.filter_context_lines)]
+        return BARE_CALL_NOTE + ("\nCác tin gần đây:\n" + "\n".join(lines) if lines else "")
 
     DOC_UNSUPPORTED_REPLY = "Mình chỉ đọc được tệp .docx, .md và .txt thôi."
 
@@ -615,7 +635,8 @@ class Bot:
         await self._send(chat_id, text)
 
     async def _reply(self, msg: IncomingMessage, prompt: str, decision: Decision | None = None,
-                     media: MediaFile | None = None) -> None:
+                     media: MediaFile | None = None, note: str = "") -> None:
+        """`note`: lời dặn thêm cho AI ở riêng lượt này, không ghi vào session."""
         try:
             await self.zalo.send_chat_action(msg.chat_id, "typing")
         except Exception as exc:  # noqa: BLE001 - chỉ là hiệu ứng "đang gõ"
@@ -625,6 +646,8 @@ class Bot:
         self.history.append(msg.chat_id, "user", prompt, uid=msg.from_id, name=msg.from_name, media=media_ids)
         records = self.history.recent(msg.chat_id, self.settings.history_turns)
         turns = self._turns(msg.chat_id, records)
+        if note:
+            turns[-1] = dataclasses.replace(turns[-1], text=f"{turns[-1].text}\n\n{note}")
         members = await self._members(msg.chat_id) if msg.is_group else {}
         is_owner = self._is_owner(msg.from_id)
         role = self._role(msg, is_owner)
