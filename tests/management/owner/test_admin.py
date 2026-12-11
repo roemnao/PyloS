@@ -136,6 +136,20 @@ def test_memory_summary_words_is_a_setting(client, env_path):
     assert client.put("/api/settings", json={"values": {"MEMORY_SUMMARY_WORDS": "-1"}}, headers=AUTH).status_code == 400
 
 
+def test_model_retry_minutes_is_a_setting(client, env_path):
+    fields = {f["key"]: f for f in client.get("/api/settings", headers=AUTH).json()["fields"]}
+    field = fields["MODEL_RETRY_MINUTES"]
+    assert field["value"] == "5" and field["kind"] == "int" and field["group"] == "Gemini"
+    keys = list(fields)
+    assert keys.index("MODEL_RETRY_MINUTES") == keys.index("FALLBACK_MODELS") + 1  # cạnh ô model dự phòng
+    assert client.put("/api/settings", json={"values": {"MODEL_RETRY_MINUTES": "0"}}, headers=AUTH).status_code == 200
+    assert "MODEL_RETRY_MINUTES=0" in env_path.read_text(encoding="utf-8")
+    from pylos.lobby.dispatch.shared.config import Settings
+
+    assert Settings.from_env(settings_file.read_values(env_path), base_dir=env_path.parent).model_retry_minutes == 0
+    assert client.put("/api/settings", json={"values": {"MODEL_RETRY_MINUTES": "abc"}}, headers=AUTH).status_code == 400
+
+
 @pytest.mark.parametrize("values", [
     {"DAILY_TOKEN_BUDGET": "abc"},
     {"HISTORY_TURNS": "0"},

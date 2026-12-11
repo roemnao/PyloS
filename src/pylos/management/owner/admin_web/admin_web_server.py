@@ -592,6 +592,7 @@ def create_app(ctx: AdminContext, port: int) -> FastAPI:
             "SCHEDULE_OWNER_ONLY": "true",
             "BOT_NAMES": ",".join(settings.bot_names),
             "FILTER_AI": "true" if settings.filter_ai else "false",
+            "MODEL_RETRY_MINUTES": str(settings.model_retry_minutes),
             "FILTER_MODEL": settings.filter_model or settings.gemini_model,
             "FILTER_CONTEXT_LINES": str(settings.filter_context_lines),
             "MEMORYDATA_KEEP": str(settings.memorydata_keep),
@@ -879,7 +880,8 @@ def create_app(ctx: AdminContext, port: int) -> FastAPI:
                 settings.gemini_api_key, settings.gemini_model, tools,
                 max_tool_rounds=settings.max_tool_rounds, max_output_tokens=settings.max_output_tokens,
                 timeout_seconds=settings.llm_timeout_seconds, thinking_level=settings.thinking_level,
-                fallback_models=settings.fallback_models, media_inline_max_mb=settings.media_inline_max_mb,
+                fallback_models=settings.fallback_models, model_retry_minutes=settings.model_retry_minutes,
+                media_inline_max_mb=settings.media_inline_max_mb,
                 media_upload_timeout=settings.media_upload_timeout,
                 model_calls=ModelCalls(settings_lookup(settings)),
             )

@@ -117,6 +117,10 @@ FIELDS: tuple[FieldSpec, ...] = (
               "Cách nhau dấu phẩy, thử lần lượt khi model đang dùng quá tải (503), hết hạn mức (429), không tồn tại (404) "
               "hoặc hết giờ. Ví dụ gemini-3.5-flash-lite. Để trống = không dự phòng. Mỗi loại việc còn có danh sách "
               "dự phòng riêng trong SOUL.md (căn hộ bot lọc).", group="Gemini"),
+    FieldSpec("MODEL_RETRY_MINUTES", "Thời gian tạm nghỉ model lỗi (phút)",
+              "Model bị lỗi (quá tải, hết hạn mức, hết giờ...) thì bot chuyển ngay sang model dự phòng kế tiếp và không "
+              "thử lại model lỗi cho tới khi hết chừng này phút, tính từ lúc lỗi. Mọi model đều đang nghỉ thì vẫn thử model "
+              "sắp hết nghỉ nhất. 0 = không tạm nghỉ.", kind="int", group="Gemini"),
     FieldSpec("MODEL_SHIFT", "Bot lọc được đổi model theo loại việc",
               "Bật: bot lọc phân loại tin (việc thường / triết lý, cảm nhận / code) và đổi model + mức suy nghĩ theo bảng hồ sơ "
               "trong SOUL.md; chat giữ model đó cho tới lần đổi sau. Trong chat dùng /model fixed để khóa riêng chat đó. "

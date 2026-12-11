@@ -92,6 +92,8 @@ class Settings:
     model_shift: bool = True
     # Model dự phòng chung, thử lần lượt khi model đang dùng quá tải (503), hết hạn mức (429), không tồn tại (404) hoặc hết giờ
     fallback_models: tuple[str, ...] = ("gemini-3.5-flash-lite",)
+    # Model vừa lỗi bị tạm nghỉ (không được thử lại) trong chừng này phút, tính từ lúc lỗi. 0 = không tạm nghỉ
+    model_retry_minutes: int = 5
     admin_token: str = ""
     admin_port: int = 8081
     admin_show_history: bool = True
@@ -251,6 +253,7 @@ class Settings:
             thinking_level=thinking_level,
             model_shift=_bool(env, "MODEL_SHIFT", True),
             fallback_models=_csv(env["FALLBACK_MODELS"]) if "FALLBACK_MODELS" in env else ("gemini-3.5-flash-lite",),
+            model_retry_minutes=_int(env, "MODEL_RETRY_MINUTES", 5),
             admin_token=env.get("ADMIN_TOKEN", "").strip(),
             admin_port=_int(env, "ADMIN_PORT", 8081, minimum=1),
             admin_show_history=_bool(env, "ADMIN_SHOW_HISTORY", True),

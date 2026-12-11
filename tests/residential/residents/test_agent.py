@@ -172,11 +172,11 @@ def chain_agent(models, **kwargs):
     return agent
 
 
-async def test_overloaded_model_falls_over_to_next_after_one_retry():
+async def test_overloaded_model_falls_over_to_next_immediately():
     models = PerModel({"main": [api_error(503)] * 5}, [response("từ dự phòng")])
     reply = await chain_agent(models).reply("s", [Turn("user", "x")], CTX)
     assert reply.text == "từ dự phòng" and reply.model == "fb1"
-    assert models.tried == ["main", "main", "fb1"]  # 1 lần thử lại cùng model rồi sang dự phòng, không chờ 2 lần như trước
+    assert models.tried == ["main", "fb1"]  # không thử lại model lỗi: sang ngay dự phòng
 
 
 async def test_quota_and_missing_models_switch_immediately_and_404_is_remembered():
@@ -195,7 +195,7 @@ async def test_last_model_keeps_the_old_retry_behaviour_and_errors_surface():
     models = PerModel({m: [api_error(503)] * 9 for m in ("main", "fb1", "fb2")}, [response("never")])
     with pytest.raises(RuntimeError, match="503"):
         await chain_agent(models).reply("s", [Turn("user", "x")], CTX)
-    assert models.tried == ["main", "main", "fb1", "fb1", "fb2", "fb2", "fb2"]  # model cuối: 1 lần + 2 lần thử lại
+    assert models.tried == ["main", "fb1", "fb2", "fb2", "fb2"]  # model cuối: 1 lần + 2 lần thử lại
 
     models = PerModel({"main": [api_error(400)]}, [response("never")])
     with pytest.raises(RuntimeError, match="400"):
@@ -212,7 +212,7 @@ async def test_profile_chain_order_and_tool_rounds_stay_on_answering_model():
     assert agent.chain("big", ("pf",)) == ["big", "pf", "main", "fb1"]
     reply = await agent.reply("s", [Turn("user", "x")], CTX, model="big", fallbacks=("pf",))
     assert reply.text == "xong" and reply.model == "pf"
-    assert models.tried == ["big", "big", "pf", "pf"]  # vòng tool thứ hai ở lại pf, không quay về big
+    assert models.tried == ["big", "pf", "pf"]  # vòng tool thứ hai ở lại pf, không quay về big
 
 
 async def test_thinking_is_remembered_per_model_and_reported():
@@ -231,19 +231,90 @@ async def test_thinking_is_remembered_per_model_and_reported():
     assert models.requests[-1][2].thinking_config.thinking_level.value.lower() == "high"  # model khác vẫn có thinking
 
 
-async def test_failed_model_rests_for_a_while_instead_of_being_retried_every_message():
-    models = PerModel({"main": [api_error(503)] * 2}, [response("a"), response("b"), response("c")])
-    agent = chain_agent(models)
+class FakeClock:
+    """Đồng hồ giả cho thời gian tạm nghỉ của model: tiến bằng tay, đơn vị giây."""
+
+    def __init__(self, now=1000.0):
+        self.now = now
+
+    def __call__(self):
+        return self.now
+
+
+def resting_agent(models, minutes=5, **kwargs):
+    agent = chain_agent(models, model_retry_minutes=minutes, **kwargs)
+    agent.clock = FakeClock()
+    return agent
+
+
+async def test_failed_model_switches_to_fallback_at_once_and_rests():
+    models = PerModel({"main": [api_error(429)]}, [response("a")])
+    agent = resting_agent(models)
+    reply = await agent.reply("s", [Turn("user", "x")], CTX)
+    assert reply.model == "fb1" and models.tried == ["main", "fb1"]
+    assert agent._cooling["main"] == 1000.0 + 5 * 60  # nghỉ 5 phút tính từ lúc lỗi
+
+
+async def test_failed_model_is_not_called_while_resting_then_comes_back():
+    models = PerModel({"main": [api_error(503)]}, [response(c) for c in "abcde"])
+    agent = resting_agent(models)
     await agent.reply("s", [Turn("user", "x")], CTX)
-    assert models.tried == ["main", "main", "fb1"]
+    assert models.tried == ["main", "fb1"]
+    for seconds in (1, 120, 299):  # trong 5 phút: không gọi lại main, kể cả ở cuối chuỗi
+        agent.clock.now = 1000.0 + seconds
+        models.tried.clear()
+        await agent.reply("s", [Turn("user", "y")], CTX)
+        assert models.tried == ["fb1"]
+        assert agent.chain() == ["fb1", "fb2"]
+    agent.clock.now = 1000.0 + 300  # hết 5 phút: thử lại main như bình thường
+    models.tried.clear()
+    reply = await agent.reply("s", [Turn("user", "z")], CTX)
+    assert models.tried == ["main"] and reply.model == "main" and "main" not in agent._cooling
+
+
+async def test_resting_fallback_is_skipped_too():
+    models = PerModel({"main": [api_error(503)], "fb1": [api_error(429)]}, [response("a"), response("b")])
+    agent = resting_agent(models)
+    assert (await agent.reply("s", [Turn("user", "x")], CTX)).model == "fb2"
     models.tried.clear()
     await agent.reply("s", [Turn("user", "y")], CTX)
-    assert models.tried == ["fb1"]  # main đang nghỉ: khỏi chờ nó lỗi lại
-    assert agent.chain() == ["fb1", "fb2", "main"]  # bị đẩy xuống cuối, không bị bỏ
-    agent._cooling["main"] = 0  # hết thời gian nghỉ
+    assert models.tried == ["fb2"]
+
+
+async def test_retry_minutes_zero_disables_resting():
+    models = PerModel({"main": [api_error(503)]}, [response("a"), response("b")])
+    agent = resting_agent(models, minutes=0)
+    await agent.reply("s", [Turn("user", "x")], CTX)
+    assert models.tried == ["main", "fb1"] and agent._cooling == {}  # vẫn sang dự phòng ngay
     models.tried.clear()
-    await agent.reply("s", [Turn("user", "z")], CTX)
-    assert models.tried == ["main"] and "main" not in agent._cooling  # main chạy lại được thì hết nghỉ
+    await agent.reply("s", [Turn("user", "y")], CTX)
+    assert models.tried == ["main"]  # không nghỉ: tin sau thử lại main luôn
+
+
+async def test_when_every_model_rests_the_one_waking_first_is_still_tried():
+    models = PerModel({"main": [api_error(503)], "fb1": [api_error(503)], "fb2": [api_error(503)] * 3}, [response("ok")])
+    agent = resting_agent(models)
+    agent.retry_delay = 0
+    with pytest.raises(RuntimeError, match="503"):
+        await agent.reply("s", [Turn("user", "x")], CTX)
+    assert set(agent._cooling) == {"main", "fb1", "fb2"}  # cả model cuối cũng nghỉ
+    agent._cooling["fb1"] -= 60  # fb1 hết nghỉ sớm nhất
+    agent.clock.now += 10
+    assert agent.chain() == ["fb1"]
+    models.tried.clear()
+    reply = await agent.reply("s", [Turn("user", "y")], CTX)
+    assert reply.text == "ok" and models.tried == ["fb1"]  # không trả lỗi ngay: vẫn thử một model
+
+
+async def test_changing_retry_minutes_or_chain_clears_resting_but_other_settings_do_not():
+    models = PerModel({"main": [api_error(503)]}, [response("a")])
+    agent = resting_agent(models)
+    await agent.reply("s", [Turn("user", "x")], CTX)
+    base = dict(model="main", max_tool_rounds=4, max_output_tokens=1024, timeout_seconds=60)
+    agent.configure(**base, fallback_models=("fb1", "fb2"), model_retry_minutes=5)
+    assert "main" in agent._cooling  # lưu cài đặt khác: main vẫn nghỉ
+    agent.configure(**base, model_retry_minutes=10)
+    assert agent._cooling == {} and agent._retry_seconds == 600
 
 
 async def test_classify_uses_fallback_models():
@@ -251,7 +322,7 @@ async def test_classify_uses_fallback_models():
     ok.text = '{"reply": true}'
     models = PerModel({"main": [api_error(503)] * 3}, [ok])
     data, _ = await chain_agent(models).classify("s", "t")
-    assert data == {"reply": True} and models.tried == ["main", "main", "fb1"]
+    assert data == {"reply": True} and models.tried == ["main", "fb1"]
 
 
 async def test_summarize_asks_for_word_limit_and_falls_back():
