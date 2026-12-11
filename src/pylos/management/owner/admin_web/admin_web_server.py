@@ -526,8 +526,9 @@ def create_app(ctx: AdminContext, port: int) -> FastAPI:
         settings = ctx.settings()
         if not settings.admin_show_history:
             raise HTTPException(403, "Trang Hội thoại đang tắt (ADMIN_SHOW_HISTORY=false).")
-        records = MemoryDataStore(settings.huts_dir).recent(chat_id, max(1, min(n, 2000)))
-        return {"chat_id": chat_id, "messages": [
+        store = MemoryDataStore(settings.huts_dir)
+        records = store.recent(chat_id, max(1, min(n, 2000)))
+        return {"chat_id": chat_id, "summary": store.summary(chat_id), "messages": [
             {"role": r.get("role"), "name": r.get("name", ""), "text": r.get("text", ""), "t": r.get("t"),
              "type": r.get("type", "text"), "filter": r.get("filter")}
             for r in records
@@ -581,6 +582,7 @@ def create_app(ctx: AdminContext, port: int) -> FastAPI:
             "FILTER_MODEL": settings.filter_model or settings.gemini_model,
             "FILTER_CONTEXT_LINES": str(settings.filter_context_lines),
             "MEMORYDATA_KEEP": str(settings.memorydata_keep),
+            "MEMORY_SUMMARY_WORDS": str(settings.memory_summary_words),
             "ASSIGN_ALLOWED": settings.assign_allowed,
             "MEDIA_INPUT": "true" if settings.media_input else "false",
             "MEDIA_MAX_MB_PHOTO": str(settings.media_max_mb_photo),

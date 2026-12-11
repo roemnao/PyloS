@@ -254,6 +254,14 @@ async def test_classify_uses_fallback_models():
     assert data == {"reply": True} and models.tried == ["main", "main", "fb1"]
 
 
+async def test_summarize_asks_for_word_limit_and_falls_back():
+    models = PerModel({"cheap": [api_error(429)]}, [text_response("Bình hẹn 7h tối")])
+    text, tokens = await chain_agent(models).summarize("Tin nhắn:\n[10/12 19:00] Bình: 7h tối nhé", 120, model="cheap")
+    assert text == "Bình hẹn 7h tối" and tokens == 7 and models.tried == ["cheap", "main"]
+    config = models.requests[-1][2]
+    assert "tối đa 120 từ" in config.system_instruction and config.max_output_tokens >= 1024
+
+
 def text_response(text):
     reply = response(text)
     reply.text = text

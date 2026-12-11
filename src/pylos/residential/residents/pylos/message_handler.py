@@ -30,7 +30,7 @@ from pylos.residential.residents.pylos.gemini_agent import MediaRef
 from pylos.gate.main_gate.zalo.reply_formatting import split_message, split_reply, to_plain_text
 from pylos.lobby.dispatch.clock.vietnam_time import now_ms
 from pylos.gate.main_gate.zalo import IncomingMessage, ZaloError, ZaloUnsupported, parse_updates
-from pylos.lobby.dispatch.shared.data_stores import DailyCounter
+from pylos.lobby.dispatch.shared.data_stores import DailyCounter, clip_words
 from pylos.lobby.dispatch.shared.userdata_paths import WEB_SEARCH_USAGE_FILE, BOT_STATUS_FILE, CHAT_ACTIVITY_FILE, DAILY_STATS_FILE, FAILED_REPLIES_FILE, GROUP_SETTINGS_FILE, PROCESSED_IDS_FILE, TOKEN_USAGE_FILE
 
 log = logging.getLogger(__name__)
@@ -123,6 +123,8 @@ class Bot:
         self._warned_no_owner: set[str] = set()
         self._hinted: set[str] = set()
         self._send_locks: dict[str, asyncio.Lock] = {}  # hai câu trả lời cùng chat không xen kẽ
+        self._archive_tasks: dict[str, asyncio.Task[None]] = {}  # đang tóm tắt + cất memorydata ngày cũ của chat
+        self._archive_failures: dict[str, tuple[int, float]] = {}  # chat -> (số lần tóm tắt lỗi, monotonic được thử lại)
 
     def apply_settings(self, settings: Settings) -> None:
         """Áp cấu hình mới khi đang chạy (đổi trong trang quản lý), không cần khởi động lại."""
@@ -289,17 +291,76 @@ class Bot:
                 log.exception("Lỗi xử lý tin ở chat %s", chat_id)
             finally:
                 queue.task_done()
+            self._schedule_archive(chat_id)
 
     async def drain(self) -> None:
-        """Chờ mọi hàng đợi xử lý xong (dùng trong test và khi tắt)."""
+        """Chờ mọi hàng đợi và việc cất memorydata xử lý xong (dùng trong test và khi tắt)."""
         for queue in list(self._queues.values()):
             await queue.join()
+        await asyncio.gather(*self._archive_tasks.values(), return_exceptions=True)
 
     async def stop(self) -> None:
-        for task in self._workers.values():
-            task.cancel()
-        await asyncio.gather(*self._workers.values(), return_exceptions=True)
+        tasks = [*self._workers.values(), *self._archive_tasks.values()]
+        for task in tasks:
+            task.cancel()  # đang tóm tắt dở thì chưa ghi gì: lần chạy sau làm lại
+        await asyncio.gather(*tasks, return_exceptions=True)
         self._workers.clear()
+        self._archive_tasks.clear()
+
+    # ---------- memorydata theo ngày ----------
+
+    SUMMARY_RETRY_SECONDS = 600  # tóm tắt lỗi: thử lại ở tin sau, cách ít nhất từng này giây
+    SUMMARY_MAX_FAILURES = 3  # lỗi từng này lần: cất file cũ, giữ tóm tắt trước đó
+
+    def _schedule_archive(self, chat_id: str) -> None:
+        """Túp lều còn memorydata của ngày cũ: tóm tắt + cất vào lost_memory ở nền, không bắt tin sau phải chờ."""
+        running = self._archive_tasks.get(chat_id)
+        if running is not None and not running.done():
+            return
+        if time.monotonic() < self._archive_failures.get(chat_id, (0, 0.0))[1]:
+            return
+        try:
+            if not self.memory.old_files(chat_id):
+                return
+        except OSError as exc:
+            log.warning("Không đọc được túp lều %s: %s", chat_id, exc)
+            return
+        self._archive_tasks[chat_id] = asyncio.create_task(self._archive_memory(chat_id), name=f"memory-{chat_id}")
+
+    async def _archive_memory(self, chat_id: str) -> None:
+        try:
+            plan = self.memory.archive_plan(chat_id)
+            if plan is None:
+                return
+            words = self.settings.memory_summary_words
+            summary = plan.previous if words > 0 else ""
+            summarize = getattr(self.agent, "summarize", None)
+            if words > 0 and plan.text and summarize is not None:
+                try:
+                    text, tokens = await summarize(plan.prompt(), words, model=self.settings.filter_model or None)
+                except Exception as exc:  # noqa: BLE001 - lỗi tóm tắt không được làm mất dữ liệu: file cũ ở nguyên chỗ
+                    count = self._archive_failures.get(chat_id, (0, 0.0))[0] + 1
+                    if count < self.SUMMARY_MAX_FAILURES:
+                        self._archive_failures[chat_id] = (count, time.monotonic() + self.SUMMARY_RETRY_SECONDS)
+                        log.warning("Tóm tắt memorydata ngày cũ ở chat %s lỗi (lần %d), %d phút nữa thử lại: %s: %s",
+                                    chat_id, count, self.SUMMARY_RETRY_SECONDS // 60, type(exc).__name__, str(exc)[:150])
+                        return
+                    log.warning("Tóm tắt memorydata ngày cũ ở chat %s lỗi %d lần: cất file cũ, giữ tóm tắt trước đó",
+                                chat_id, count)
+                else:
+                    self.usage.add(tokens)  # tóm tắt cũng tốn token: tính vào hạn mức ngày
+                    self.stats.incr("tokens", tokens)
+                    summary = clip_words(text, words) or summary
+            moved = self.memory.archive(chat_id, plan, summary or None)
+            self._archive_failures.pop(chat_id, None)
+            log.info("Chat %s: đã cất %d file memorydata ngày cũ vào lost_memory (%s)", chat_id, len(moved),
+                     f"tóm tắt {len(summary.split())} từ" if summary else "không có tóm tắt")
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Lỗi khi cất memorydata ngày cũ ở chat %s", chat_id)
+            self._archive_failures[chat_id] = (self._archive_failures.get(chat_id, (0, 0.0))[0],
+                                               time.monotonic() + self.SUMMARY_RETRY_SECONDS)
 
     async def _process(self, job: Job) -> None:
         msg = job.msg

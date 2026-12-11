@@ -107,6 +107,8 @@ class Settings:
     filter_workspace_dir: Path = Path(FILTER_WORKSPACE_REL)
     filter_context_lines: int = 6
     memorydata_keep: int = 5000
+    # Sang ngày mới: memorydata ngày cũ được tóm tắt trong tối đa N từ, đặt ở đầu file hôm nay, file cũ vào lost_memory/. 0 = không tóm tắt
+    memory_summary_words: int = 300
     # Ảnh, video, tin thoại: bot tải về túp lều rồi cho Gemini xem/nghe (xem gate/main_gate/media)
     media_input: bool = True
     media_max_mb_photo: int = 10
@@ -140,7 +142,7 @@ class Settings:
     zalo_session_file: Path = Path(SESSION_REL)
     # Thư mục hệ thống tự quản lý: log, khoá tiến trình, trạng thái (xem bot/userdata_paths.py)
     system_dir: Path = Path(SYSTEM_REL)
-    # Túp lều: mỗi người / nhóm Zalo một thư mục (memorydata.txt, session_history.txt)
+    # Túp lều: mỗi người / nhóm Zalo một thư mục (memorydata_<dd-mm-yyyy>.txt, lost_memory/, session_history.txt)
     huts_dir: Path = Path(HUTS_REL)
     # Quy tắc chung của bot (SYSTEM.md) nằm ở hàng rào, không trong căn hộ: bot không tự sửa được
     system_file: Path = Path(SYSTEM_FILE_REL)
@@ -260,6 +262,7 @@ class Settings:
             filter_workspace_dir=path("FILTER_WORKSPACE_DIR", FILTER_WORKSPACE_REL),
             filter_context_lines=_int(env, "FILTER_CONTEXT_LINES", 6),
             memorydata_keep=_int(env, "MEMORYDATA_KEEP", 5000),
+            memory_summary_words=_int(env, "MEMORY_SUMMARY_WORDS", 300),
             media_input=_bool(env, "MEDIA_INPUT", True),
             media_max_mb_photo=_int(env, "MEDIA_MAX_MB_PHOTO", 10, minimum=1),
             media_max_mb_audio=_int(env, "MEDIA_MAX_MB_AUDIO", 15, minimum=1),

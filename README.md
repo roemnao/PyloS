@@ -14,7 +14,7 @@ D:\pylosSever\
 │  │  management\owner\secrets\      khoá & thông số bạn nhập: settings.env (khoá Gemini/Zalo/web lịch, trang Cài đặt ghi vào đây),
 │  │                               zalo_login_session.json (phiên Zalo quét QR, giữ kín như mật khẩu)
 │  │  management\owner\runtime\      bot tự quản lý, không cần đụng: logs\, bot_status.txt, processed_message_ids.txt, *.lock, *.pid, …
-│  │  gate\guest_house\huts\<chat_id>\  TÚP LỀU của một người hoặc một nhóm Zalo: memorydata.txt (mọi tin + kết quả lọc), session_history.txt (gửi cho Gemini)
+│  │  gate\guest_house\huts\<chat_id>\  TÚP LỀU của một người hoặc một nhóm Zalo: memorydata_<ngày>.txt (mọi tin trong ngày + kết quả lọc), lost_memory/ (ngày cũ), session_history.txt (gửi cho Gemini)
 │  │  gate\guest_house\data\         cài đặt và thống kê chung: group_settings.txt, chat_activity.txt, daily_stats.txt, token_usage.txt, failed_replies.txt, assigned_events.txt
 │  │  residential\residents\pylos\workspace\   tài liệu riêng của bot: SOUL.md (bot là ai, trả lời thế nào), MEMORY.md (ghi nhớ), ... Bot đọc MỌI file .md/.txt ở đây; git theo dõi (trừ .backup\)
 │  │  gate\fence\SYSTEM.md             quy tắc chung của bot (nằm ở hàng rào, bot không tự sửa), git theo dõi
@@ -264,7 +264,7 @@ Mỗi cuộc trò chuyện (nhóm hoặc chat riêng) đã được cho phép c�
 
 | | Nằm ở | Chứa gì | Dùng để |
 |---|---|---|---|
-| **Memorydata** | `src/pylos/gate/guest_house/huts/<chat>/memorydata.txt` | **Mọi** tin, kể cả tin bộ lọc chặn, kèm kết quả lọc. Mỗi dòng một JSON. | Lưu trữ; bot đọc khi cần qua tool `doc_memorydata` |
+| **Memorydata** | `src/pylos/gate/guest_house/huts/<chat>/memorydata_<ngày>-<tháng>-<năm>.txt` | **Mọi** tin trong ngày, kể cả tin bộ lọc chặn, kèm kết quả lọc. Mỗi dòng một JSON; dòng đầu là tóm tắt các ngày trước. | Lưu trữ; bot đọc khi cần qua tool `doc_memorydata` |
 | **Session** | `src/pylos/gate/guest_house/huts/<chat>/session_history.txt` | Chỉ tin **qua bộ lọc** và câu trả lời của bot | Ngữ cảnh gửi cho Gemini mỗi lần trả lời |
 
 **Bộ lọc** quyết định tin trong nhóm có đang nhờ bot trả lời không (chat riêng thì tin nào cũng qua). Các tầng chạy theo thứ tự:
@@ -273,11 +273,13 @@ Mỗi cuộc trò chuyện (nhóm hoặc chat riêng) đã được cho phép c�
 3. Nhóm ở **`/mode default`**: dừng ở đây, tức là chỉ trả lời khi được gọi.
 4. Nhóm ở **`/mode all`**: hỏi Gemini "tin này có đang nhờ trợ lý không?". Gemini được xem thêm `FILTER_CONTEXT_LINES` tin gần nhất, nên hiểu cả câu hỏi tiếp nối ngay sau khi bot vừa trả lời. Gemini được dặn: không chắc thì không trả lời. Token của bước này cũng tính vào hạn mức ngày. Khi hết hạn mức, hoặc `FILTER_AI=false`, chỉ còn tầng 1 cho qua.
 
+**Mỗi ngày một file.** Ví dụ `memorydata_11-12-2026.txt`. Tin đầu tiên của ngày mới làm bot tóm tắt file ngày cũ trong tối đa `MEMORY_SUMMARY_WORDS` từ (mặc định 300), ghi tóm tắt lên đầu file hôm nay, rồi chuyển file cũ vào `huts/<chat>/lost_memory/`. Bot không đọc `lost_memory`: chuyện các ngày trước nó chỉ biết qua bản tóm tắt (tóm tắt mới gộp cả tóm tắt cũ, nên trí nhớ nối tiếp qua nhiều ngày). Không có file cũ, file cũ trống, hoặc `MEMORY_SUMMARY_WORDS=0` thì không gọi Gemini. Gemini lỗi thì file cũ ở nguyên chỗ, 10 phút sau thử lại; lỗi 3 lần thì vẫn cất file và giữ tóm tắt trước đó. `memorydata.txt` kiểu cũ được tóm tắt và cất theo cùng cách ở tin đầu tiên sau khi cập nhật.
+
 Tin không qua lọc vẫn nằm trong memorydata. Khi bạn hỏi "bot tóm tắt nhóm nói gì hôm nay" hay "lúc nãy Bình hẹn mấy giờ?", bot tự gọi tool `doc_memorydata` để đọc lại. Tool chỉ đọc được **chính cuộc trò chuyện đó**.
 
 Kiểm tra bộ lọc: giao diện quản lý → **Hội thoại** → chọn **Memorydata (tất cả tin)**. Mỗi tin có nhãn *qua lọc* hoặc *bị chặn*, kèm tầng và lý do. Trang **Tổng quan** đếm số tin qua và bị chặn trong ngày.
 
-Cấu hình (trang Cài đặt → **Bộ lọc & memorydata**): `FILTER_AI`, `FILTER_MODEL` (nên dùng model rẻ), `FILTER_CONTEXT_LINES`, `MEMORYDATA_KEEP` (số tin giữ lại mỗi file). Muốn thêm tên gọi bot, sửa `BOT_NAMES`, ví dụ `bot,trợ lý,Pylos`.
+Cấu hình (trang Cài đặt → **Bộ lọc & memorydata**): `FILTER_AI`, `FILTER_MODEL` (nên dùng model rẻ), `FILTER_CONTEXT_LINES`, `MEMORYDATA_KEEP` (số tin giữ lại mỗi file), `MEMORY_SUMMARY_WORDS` (số từ nhớ được từ các ngày trước). Muốn thêm tên gọi bot, sửa `BOT_NAMES`, ví dụ `bot,trợ lý,Pylos`.
 
 Câu trả lời nhiều dòng được tách thành nhiều tin Zalo (trang Cài đặt → **Gemini**): `REPLY_SPLIT` (`line` mỗi dòng một tin, `paragraph` mỗi đoạn một tin, `off` một tin), `REPLY_MAX_PARTS` (tối đa số tin, nhiều dòng hơn thì gộp lại), `REPLY_PART_DELAY_MS` (nghỉ giữa các tin). Khối code và danh sách gạch đầu dòng không bị tách. memorydata và session vẫn lưu một bản đầy đủ.
 
@@ -437,7 +439,8 @@ Mọi dữ liệu của bạn nằm trong Thành, ở các thư mục `secrets`,
 | `src/pylos/gate/guest_house/data/failed_replies.txt` | Câu trả lời gửi lỗi (trang Tin lỗi). |
 | `src/pylos/gate/guest_house/data/assigned_events.txt` | Lịch bot đã giao cho người khác qua web iforgotmywayhome (mã lịch, người nhận). |
 | `src/pylos/gate/guest_house/huts/<chat>/session_history.txt` | Session của từng cuộc trò chuyện: tin qua bộ lọc và câu trả lời của bot. |
-| `src/pylos/gate/guest_house/huts/<chat>/memorydata.txt` | Mọi tin của từng cuộc trò chuyện, kèm kết quả bộ lọc. |
+| `src/pylos/gate/guest_house/huts/<chat>/memorydata_<ngày>.txt` | Mọi tin trong ngày của từng cuộc trò chuyện, kèm kết quả bộ lọc; dòng đầu là tóm tắt các ngày trước. |
+| `src/pylos/gate/guest_house/huts/<chat>/lost_memory/` | Memorydata các ngày trước (đã tóm tắt), bot không đọc. |
 | `src/pylos/gate/fence/SYSTEM.md` | Quy tắc chung của trợ lý. Sửa xong bot tự nạp lại. |
 | `src/pylos/residential/residents/pylos/workspace/*.md` | Tài liệu riêng của bot (`SOUL.md`: bot là ai, trả lời thế nào). Bot đọc hết mọi file ở đây. |
 | `src/pylos/residential/residents/pylos/workspace/MEMORY.md` | Điều trợ lý cần nhớ lâu dài. |
