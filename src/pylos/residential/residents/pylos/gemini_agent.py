@@ -139,8 +139,7 @@ def _is_transient(exc: BaseException) -> bool:
 class GeminiAgent:
     RETRIES = 2
     TIMEOUT_RETRIES = 1  # hết giờ thì chỉ thử thêm 1 lần: mỗi lần chờ đã lâu
-    FAILOVER_RETRIES = 1  # model chưa phải cuối chuỗi: lỗi 5xx chỉ thử lại 1 lần rồi sang model dự phòng
-    COOLDOWN_SECONDS = 60  # model vừa lỗi bị đẩy xuống cuối chuỗi trong khoảng này, khỏi chờ nó hết giờ ở mỗi tin
+    FAILOVER_RETRIES = 0  # model chưa phải cuối chuỗi: lỗi thì sang ngay model dự phòng, không thử lại model lỗi
     retry_delay = 1.0
 
     def __init__(
@@ -154,6 +153,7 @@ class GeminiAgent:
         timeout_seconds: int = 60,
         thinking_level: str = "low",
         fallback_models: tuple[str, ...] = (),
+        model_retry_minutes: float = 5,
         media_inline_max_mb: float = 15,
         media_upload_timeout: float = 120,
         client: Any = None,
@@ -178,20 +178,31 @@ class GeminiAgent:
         self._fallbacks = tuple(fallback_models)  # model dự phòng chung, đứng cuối mọi chuỗi
         self._no_thinking: set[str] = set()  # các model đã báo không nhận thinking_level
         self._missing: set[str] = set()  # các model đã báo 404: bỏ khỏi chuỗi cho tới khi đổi cấu hình
-        self._cooling: dict[str, float] = {}  # model vừa lỗi -> thời điểm (monotonic) hết bị đẩy xuống cuối chuỗi
+        # Model vừa lỗi -> thời điểm (theo self.clock) hết tạm nghỉ. Chỉ giữ trong bộ nhớ của tiến trình.
+        self._cooling: dict[str, float] = {}
+        self._retry_seconds = max(0.0, model_retry_minutes * 60)  # 0 = không tạm nghỉ
+        self.clock = time.monotonic  # đồng hồ cho thời gian tạm nghỉ (test thay bằng đồng hồ giả)
 
     def configure(self, *, model: str, max_tool_rounds: int, max_output_tokens: int, timeout_seconds: int,
-                  thinking_level: str | None = None, fallback_models: tuple[str, ...] | None = None) -> None:
+                  thinking_level: str | None = None, fallback_models: tuple[str, ...] | None = None,
+                  model_retry_minutes: float | None = None) -> None:
         """Đổi model / giới hạn khi bot đang chạy (cấu hình mới từ web), không cần khởi động lại."""
         if model != self._model:
             log.info("Đổi model của agent: %s -> %s", self._model, model)
         if thinking_level is not None:
             self._thinking_level = thinking_level
+        chain_changed = model != self._model
         if fallback_models is not None:
+            chain_changed = chain_changed or tuple(fallback_models) != self._fallbacks
             self._fallbacks = tuple(fallback_models)
+        if model_retry_minutes is not None:
+            seconds = max(0.0, model_retry_minutes * 60)
+            chain_changed = chain_changed or seconds != self._retry_seconds
+            self._retry_seconds = seconds
         self._no_thinking.clear()
         self._missing.clear()  # cấu hình đổi: cho thử lại các model từng báo lỗi
-        self._cooling.clear()
+        if chain_changed:  # lưu cài đặt khác (không đụng tới chuỗi model) thì model lỗi vẫn nghỉ tiếp
+            self._cooling.clear()
         self._model = model
         self._max_rounds = max_tool_rounds
         self._max_output_tokens = max_output_tokens
@@ -200,8 +211,8 @@ class GeminiAgent:
     def chain(self, model: str | None = None, extra: tuple[str, ...] = ()) -> list[str]:
         """Thứ tự thử: `model`, các model dự phòng riêng (`extra`), model chính, rồi model dự phòng chung.
 
-        Bỏ trùng và bỏ model đã báo 404; model vừa lỗi (đang nghỉ) bị đẩy xuống cuối nhưng không bị bỏ;
-        nếu hết sạch thì vẫn thử model đầu tiên."""
+        Bỏ trùng, bỏ model đã báo 404 và bỏ model đang tạm nghỉ (vừa lỗi, chưa hết `model_retry_minutes` phút).
+        Mọi model đều đang nghỉ thì vẫn thử một model: model hết nghỉ sớm nhất. Hết sạch vì lý do khác thì thử model đầu."""
         names: list[str] = []
         for name in (model or self._model, *extra, self._model, *self._fallbacks):
             if name and name not in names:
@@ -213,9 +224,18 @@ class GeminiAgent:
                 if n not in usable:
                     log.warning("Model %s không phải của Gemini, chat chưa dùng được: bỏ khỏi chuỗi model", n)
             names = usable or names[:1]
-        now = time.monotonic()
-        resting = [n for n in names if self._cooling.get(n, 0) > now]
-        return [n for n in names if n not in resting] + resting
+        now = self.clock()
+        awake = [n for n in names if self._cooling.get(n, 0) <= now]
+        if awake:
+            return awake
+        soonest = min(names, key=lambda n: self._cooling[n])  # min giữ thứ tự chuỗi khi bằng nhau
+        log.warning("Mọi model trong chuỗi đang tạm nghỉ, vẫn thử %s (hết nghỉ sớm nhất)", soonest)
+        return [soonest]
+
+    def _rest(self, name: str) -> None:
+        """Cho model vừa lỗi tạm nghỉ `model_retry_minutes` phút, tính từ bây giờ (0 phút = không nghỉ)."""
+        if self._retry_seconds > 0:
+            self._cooling[name] = self.clock() + self._retry_seconds
 
     def _client_for(self, model: str) -> Any:
         """Client Gemini của key dành cho `model` (theo model_keys.md); không có trong danh sách thì client chính."""
@@ -303,7 +323,8 @@ class GeminiAgent:
                             timeout: float | None = None, retry_timeout: bool = True) -> tuple[Any, str]:
         """Thử lần lượt các model trong `models`; trả (kết quả, model đã trả lời).
 
-        Model chưa phải cuối: lỗi 5xx thử lại 1 lần, hết giờ không thử lại, rồi sang model kế. 429, 404 sang ngay.
+        Model chưa phải cuối: lỗi (5xx, mạng, hết giờ, 429, 404) thì sang ngay model kế, không thử lại; model cuối giữ
+        cách thử lại cũ. Model lỗi bị tạm nghỉ (`_rest`): các lượt sau bỏ nó khỏi chuỗi cho tới khi hết nghỉ.
         Mỗi model có `thinking_level` riêng: model nào không nhận (lỗi 400) thì nhớ lại và gọi lại không có tham số này."""
         types = self._types
         for index, name in enumerate(models):
@@ -325,9 +346,12 @@ class GeminiAgent:
                     if getattr(exc, "code", None) == 404 and name not in self._missing:
                         self._missing.add(name)
                         log.warning("Model %s không tồn tại (404): bỏ khỏi chuỗi model cho tới khi đổi cấu hình", name)
-                    if final or not _fails_over(exc):
+                    if not _fails_over(exc):
                         raise
-                    self._cooling[name] = time.monotonic() + self.COOLDOWN_SECONDS
+                    if name not in self._missing:  # 404 đã bị bỏ khỏi chuỗi tới khi đổi cấu hình, không cần nghỉ
+                        self._rest(name)
+                    if final:
+                        raise
                     log.warning("Model %s lỗi (%s: %s), chuyển sang model dự phòng %s", name, type(exc).__name__,
                                 str(exc)[:120], models[index + 1])
                     break

@@ -151,7 +151,8 @@ class Bot:
         if configure is not None:
             configure(model=settings.gemini_model, max_tool_rounds=settings.max_tool_rounds,
                       max_output_tokens=settings.max_output_tokens, timeout_seconds=settings.llm_timeout_seconds,
-                      thinking_level=settings.thinking_level, fallback_models=settings.fallback_models)
+                      thinking_level=settings.thinking_level, fallback_models=settings.fallback_models,
+                      model_retry_minutes=settings.model_retry_minutes)
 
     def _chat_name(self, msg: IncomingMessage) -> str:
         label = self.groups.get(msg.chat_id).label
@@ -689,7 +690,7 @@ class Bot:
         wanted = overrides.get("model") or self.settings.gemini_model
         used = getattr(reply, "model", "") or wanted
         if used != wanted:
-            log.warning("Chat %s: model %s lỗi nên đã trả lời bằng model dự phòng %s", msg.chat_id, wanted, used)
+            log.warning("Chat %s: model %s lỗi hoặc đang tạm nghỉ nên đã trả lời bằng model dự phòng %s", msg.chat_id, wanted, used)
         held = self.active_models.get(msg.chat_id)
         self.state.update(last_model=used, last_wanted_model=wanted, last_thinking=getattr(reply, "thinking", ""),
                           last_profile=held.get("profile", ""), last_chat=msg.chat_id, last_reply_at=now_ms())

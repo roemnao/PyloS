@@ -69,6 +69,7 @@ def _build_agent(settings: Settings, allow_echo: bool = False):
         timeout_seconds=settings.llm_timeout_seconds,
         thinking_level=settings.thinking_level,
         fallback_models=settings.fallback_models,
+        model_retry_minutes=settings.model_retry_minutes,
         media_inline_max_mb=settings.media_inline_max_mb,
         media_upload_timeout=settings.media_upload_timeout,
         model_calls=model_calls,
