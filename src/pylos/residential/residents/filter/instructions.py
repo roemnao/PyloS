@@ -9,7 +9,8 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-SHIFT_DOC = "modelShift.md"  # trong căn hộ: bảng hồ sơ (profile -> model, thinking, dự phòng) và cách nhận biết loại việc
+SHIFT_DOC = "SOUL.md"  # trong căn hộ: bảng hồ sơ (profile -> model, thinking, dự phòng) và cách nhận biết loại việc
+SHIFT_HEADING = "# Model shift"  # từ mục này tới hết file: phần dùng khi chỉ hỏi loại việc
 PROFILE_NAMES = ("routine", "reflective", "coding", "documents")
 THINKING_LEVELS = ("low", "medium", "high")
 
@@ -22,7 +23,7 @@ class Profile:
     fallbacks: tuple[str, ...] = ()
 
 
-# Dùng khi modelShift.md thiếu, hỏng hoặc thiếu dòng của hồ sơ nào đó.
+# Dùng khi SOUL.md thiếu, hỏng hoặc thiếu dòng của hồ sơ nào đó.
 DEFAULT_PROFILES: dict[str, Profile] = {
     "routine": Profile("routine", "gemini-3.1-flash-lite", "low", ("gemini-3.5-flash-lite",)),
     "reflective": Profile("reflective", "gemini-3.1-flash-lite", "medium", ("gemini-3.5-flash-lite",)),
@@ -36,7 +37,7 @@ TASK_NAMES = ("image",)
 
 @dataclass(frozen=True)
 class TaskModel:
-    """Model cho một loại việc không phải trả lời chat (bảng `| task | model | fallbacks |` trong modelShift.md)."""
+    """Model cho một loại việc không phải trả lời chat (bảng `| task | model | fallbacks |` trong SOUL.md)."""
     task: str
     model: str
     fallbacks: tuple[str, ...] = ()
@@ -63,7 +64,7 @@ def parse_tasks(text: str) -> dict[str, TaskModel]:
             continue  # tiêu đề, dòng kẻ ---, hoặc bảng hồ sơ
         task, model = cells[0].lower(), cells[1]
         if not model or model == "-":
-            log.warning("modelShift.md: bỏ dòng nhiệm vụ %s vì thiếu model", task)
+            log.warning("SOUL.md: bỏ dòng nhiệm vụ %s vì thiếu model", task)
             continue
         found[task] = TaskModel(task, model, _fallbacks(cells[2] if len(cells) > 2 else ""))
     for task, default in DEFAULT_TASKS.items():
@@ -72,7 +73,7 @@ def parse_tasks(text: str) -> dict[str, TaskModel]:
 
 
 def parse_profiles(text: str) -> dict[str, Profile]:
-    """Đọc bảng markdown `| profile | model | thinking | fallbacks |` trong modelShift.md.
+    """Đọc bảng markdown `| profile | model | thinking | fallbacks |` trong SOUL.md.
 
     Dòng sai (tên lạ, thiếu model, thinking không phải low/medium/high) bị bỏ qua và ghi cảnh báo;
     hồ sơ không có dòng hợp lệ thì dùng DEFAULT_PROFILES."""
@@ -85,7 +86,7 @@ def parse_profiles(text: str) -> dict[str, Profile]:
             continue  # tiêu đề, dòng kẻ ---, hoặc bảng khác
         name, model, thinking = cells[0].lower(), cells[1], cells[2].lower()
         if not model or thinking not in THINKING_LEVELS:
-            log.warning("modelShift.md: bỏ dòng hồ sơ %s vì thiếu model hoặc thinking không phải low/medium/high", name)
+            log.warning("SOUL.md: bỏ dòng hồ sơ %s vì thiếu model hoặc thinking không phải low/medium/high", name)
             continue
         fallbacks = tuple(f.strip().strip("`").strip() for f in (cells[3] if len(cells) > 3 else "").split(",")
                           if f.strip().strip("`").strip() and f.strip() != "-")
@@ -139,7 +140,7 @@ class FilterInstructions:
         return found
 
     def doc(self, name: str) -> str:
-        """Nội dung một file trong căn hộ (ví dụ modelShift.md); rỗng nếu thiếu hoặc không đọc được."""
+        """Nội dung một file trong căn hộ (ví dụ SOUL.md); rỗng nếu thiếu hoặc không đọc được."""
         path = self._workspace / name
         try:
             return self._read(path) if path.is_file() else ""
@@ -147,12 +148,17 @@ class FilterInstructions:
             log.warning("Không đọc được %s của bot lọc: %s", name, exc)
             return ""
 
+    def shift_guide(self) -> str:
+        """Phần chọn loại việc của SOUL.md, bỏ luật reply; rỗng nếu thiếu mục (bộ lọc dùng mặc định trong code)."""
+        _, found, rest = self.doc(SHIFT_DOC).partition(SHIFT_HEADING)
+        return found + rest
+
     def profiles(self) -> dict[str, Profile]:
-        """Bảng hồ sơ hiện hành (tự nạp lại khi modelShift.md đổi); hỏng hoặc thiếu thì dùng mặc định."""
+        """Bảng hồ sơ hiện hành (tự nạp lại khi SOUL.md đổi); hỏng hoặc thiếu thì dùng mặc định."""
         return parse_profiles(self.doc(SHIFT_DOC))
 
     def tasks(self) -> dict[str, TaskModel]:
-        """Bảng model theo nhiệm vụ (ví dụ tạo ảnh); tự nạp lại khi modelShift.md đổi, hỏng hoặc thiếu thì dùng mặc định."""
+        """Bảng model theo nhiệm vụ (ví dụ tạo ảnh); tự nạp lại khi SOUL.md đổi, hỏng hoặc thiếu thì dùng mặc định."""
         return parse_tasks(self.doc(SHIFT_DOC))
 
     def text(self, names: str) -> str:

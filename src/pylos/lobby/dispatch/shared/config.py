@@ -60,7 +60,7 @@ def _bool(env: dict[str, str], name: str, default: bool) -> bool:
 
 
 THINKING_LEVELS = ("low", "medium", "high")
-SHIFT_PROFILES = ("routine", "reflective", "coding", "documents")  # khớp modelShift.md
+SHIFT_PROFILES = ("routine", "reflective", "coding", "documents")  # khớp SOUL.md
 
 
 @dataclass(frozen=True)
@@ -88,7 +88,7 @@ class Settings:
     daily_token_budget: int
     # Mức "suy nghĩ" của Gemini khi trả lời: low (nhanh, rẻ) | medium | high (kỹ nhưng chậm, dễ hết giờ)
     thinking_level: str = "low"
-    # Bot lọc được đổi model + thinking theo loại việc (hồ sơ và model dự phòng riêng: căn hộ bot lọc, modelShift.md).
+    # Bot lọc được đổi model + thinking theo loại việc (hồ sơ và model dự phòng riêng: căn hộ bot lọc, SOUL.md).
     model_shift: bool = True
     # Model dự phòng chung, thử lần lượt khi model đang dùng quá tải (503), hết hạn mức (429), không tồn tại (404) hoặc hết giờ
     fallback_models: tuple[str, ...] = ("gemini-3.5-flash-lite",)
@@ -159,7 +159,7 @@ class Settings:
     # Cloudflare Workers AI (tạo ảnh): key nào dùng được model nào ghi ở lobby/office/model_calls/model_keys.md
     cloudflare_account_id: str = ""
     cloudflare_api_token: str = ""
-    # Bot tạo ảnh (tool tao_anh): model theo nhiệm vụ image trong modelShift.md; hạn mức riêng, không tính vào DAILY_TOKEN_BUDGET
+    # Bot tạo ảnh (tool tao_anh): model theo nhiệm vụ image trong SOUL.md; hạn mức riêng, không tính vào DAILY_TOKEN_BUDGET
     image_gen: bool = True
     image_steps: int = 4
     image_per_day: int = 50

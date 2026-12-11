@@ -1,4 +1,4 @@
-"""Danh sách key -> model (lobby/office/model_calls) và nhiệm vụ trong modelShift.md."""
+"""Danh sách key -> model (lobby/office/model_calls) và nhiệm vụ trong SOUL.md."""
 
 import logging
 from types import SimpleNamespace
@@ -133,7 +133,7 @@ def test_settings_lookup_prefers_running_settings_then_environment(monkeypatch):
     assert lookup("CLOUDFLARE_ACCOUNT_ID") == "acc" and lookup("EXTRA_KEY") == "from-env" and lookup("NOPE") == ""
 
 
-# ---------- bảng nhiệm vụ trong modelShift.md ----------
+# ---------- bảng nhiệm vụ trong SOUL.md ----------
 
 TABLES = """
 | profile | model | thinking | fallbacks |

@@ -168,6 +168,24 @@ async def test_classify_retries_once_on_timeout_then_reports_clearly():
         await _gemini(AlwaysSlow()).classify("s", "t", timeout=0.05)
 
 
+async def test_classify_leaves_room_for_thinking_and_reports_truncated_json():
+    seen = []
+
+    class Cut:
+        text = '{' + chr(10) + '  "reply":'
+        usage_metadata = None
+        candidates = [type("Candidate", (), {"finish_reason": "FinishReason.MAX_TOKENS"})()]
+
+    class Models:
+        async def generate_content(self, model, contents, config):
+            seen.append(config.max_output_tokens)
+            return Cut()
+
+    with pytest.raises(ValueError, match="hết 1024 token"):
+        await _gemini(Models()).classify("s", "t")
+    assert seen == [1024]
+
+
 async def test_classify_drops_thinking_when_model_rejects_it():
     seen = []
 
@@ -222,10 +240,10 @@ async def test_direct_calls_ask_profile_separately(make_filter, agent):
 
 async def test_profile_uses_model_shift_doc_and_survives_errors(make_filter, agent):
     f = make_filter(MODEL_SHIFT="true")
-    f.shift_instructions = lambda: "GUIDE FROM modelShift.md"
+    f.shift_instructions = lambda: "GUIDE FROM SOUL.md"
     agent.filter_profile = "routine"
     await decide(f, msg("mai họp mấy giờ?", group=False))
-    assert "GUIDE FROM modelShift.md" in agent.classify_systems[-1]
+    assert "GUIDE FROM SOUL.md" in agent.classify_systems[-1]
 
     agent.filter_error = RuntimeError("down")
     d = await decide(f, msg("viết hàm sort", group=False))
@@ -283,7 +301,7 @@ def test_shipped_profile_table_is_valid_and_matches_defaults():
     from pylos.residential.residents.filter.instructions import DEFAULT_PROFILES, FilterInstructions
 
     workspace = FilterInstructions(PROJECT_ROOT / "src/pylos/residential/residents/filter/workspace")
-    assert workspace.profiles() == DEFAULT_PROFILES  # bảng trong modelShift.md và mặc định trong code không lệch nhau
+    assert workspace.profiles() == DEFAULT_PROFILES  # bảng trong SOUL.md và mặc định trong code không lệch nhau
 
 
 def test_fallback_models_setting(tmp_path):

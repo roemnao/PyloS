@@ -492,9 +492,9 @@
     "semantic_hash": ""
   },
   "src/pylos/gate/fence/speech_limit/message_filter.py": {
-    "mtime": 1795170797.738762,
-    "seen": 1795172197.6173162,
-    "ast_hash": "649a93fd07021b88d90b5e7ac610689f",
+    "mtime": 1796313876.6765945,
+    "seen": 1796313901.5144823,
+    "ast_hash": "5e4d5dffdcea99319241e8ce8e1b8e31",
     "semantic_hash": ""
   },
   "src/pylos/gate/fence/speech_limit/text_fold.py": {
@@ -636,9 +636,9 @@
     "semantic_hash": ""
   },
   "src/pylos/management/owner/admin_web/settings_file.py": {
-    "mtime": 1795160477.734523,
-    "seen": 1795160879.9743168,
-    "ast_hash": "afd81c8d2f21770e45cf4b44785f6615",
+    "mtime": 1796313876.771496,
+    "seen": 1796313901.5144823,
+    "ast_hash": "37f3ad9d12cf0562af7e645a327c1deb",
     "semantic_hash": ""
   },
   "src/pylos/management/owner/admin_web/static/admin_page.js": {
@@ -744,9 +744,9 @@
     "semantic_hash": ""
   },
   "src/pylos/lobby/dispatch/shared/config.py": {
-    "mtime": 1795170797.7362416,
-    "seen": 1795172197.6173162,
-    "ast_hash": "064fd64150b18b521db50f00fcd78185",
+    "mtime": 1796313876.7082014,
+    "seen": 1796313901.5144823,
+    "ast_hash": "d15d034767da14072e584c2e7a201007",
     "semantic_hash": ""
   },
   "src/pylos/lobby/dispatch/shared/data_stores.py": {
@@ -786,15 +786,15 @@
     "semantic_hash": ""
   },
   "src/pylos/residential/residents/pylos/gemini_agent.py": {
-    "mtime": 1795154354.9223604,
-    "seen": 1795154696.7627246,
-    "ast_hash": "c9bf2b49f0b8039665da31298713a722",
+    "mtime": 1796567831.005083,
+    "seen": 1796567934.9544525,
+    "ast_hash": "973b6acebb92302aa72065fa73aa54f6",
     "semantic_hash": ""
   },
   "src/pylos/residential/residents/pylos/message_handler.py": {
-    "mtime": 1795170233.958336,
-    "seen": 1795172197.6173162,
-    "ast_hash": "2577d43b2099f96f584ee471873d673a",
+    "mtime": 1796313870.0465655,
+    "seen": 1796313901.5144823,
+    "ast_hash": "0db71bf3fc74ae1d37f9ab6bb335f83f",
     "semantic_hash": ""
   },
   "src/pylos/residential/residents/pylos/system_prompt.py": {
@@ -822,9 +822,9 @@
     "semantic_hash": ""
   },
   "tests/gate/fence/test_filter.py": {
-    "mtime": 1795108979.4328184,
-    "seen": 1795146208.6441047,
-    "ast_hash": "02e2c3475a2ece6ad652cdc96d02a337",
+    "mtime": 1796314265.6059287,
+    "seen": 1796314360.5732586,
+    "ast_hash": "25f2d8939a3a97a72c34aa1cd36af4e6",
     "semantic_hash": ""
   },
   "tests/gate/main_gate/test_config_client_webhook.py": {
@@ -954,9 +954,9 @@
     "semantic_hash": ""
   },
   "tests/residential/residents/test_agent.py": {
-    "mtime": 1795154471.3017116,
-    "seen": 1795154696.7627246,
-    "ast_hash": "3a01f26bed8d2e10d87d85ff39f05e82",
+    "mtime": 1796567705.6172938,
+    "seen": 1796567934.9544525,
+    "ast_hash": "da6200d70c78c38cf478bff99278af76",
     "semantic_hash": ""
   },
   "tests/residential/residents/test_bot.py": {
@@ -1020,9 +1020,9 @@
     "semantic_hash": ""
   },
   "src/pylos/residential/residents/filter/instructions.py": {
-    "mtime": 1795170797.737249,
-    "seen": 1795172197.6173162,
-    "ast_hash": "2fdf6ebb5de333ee2ced72ccb0f95f6f",
+    "mtime": 1796446531.9477727,
+    "seen": 1796446623.6411898,
+    "ast_hash": "367cefca36025260c77231cbce50a800",
     "semantic_hash": ""
   },
   "tests/gate/main_gate/test_split_reply.py": {
@@ -1038,15 +1038,15 @@
     "semantic_hash": ""
   },
   "tests/residential/residents/test_filter_apartment.py": {
-    "mtime": 1794913660.7426274,
-    "seen": 1794914461.982376,
-    "ast_hash": "687d24c530335379a14cc1c6cb8e8abc",
+    "mtime": 1796313870.0479662,
+    "seen": 1796313901.5144823,
+    "ast_hash": "2f4e315f998ac647cd3435f9ac7415bc",
     "semantic_hash": ""
   },
   "src/pylos/residential/residents/filter/workspace/SOUL.md": {
-    "mtime": 1796310599.1277564,
-    "seen": 1796310654.178956,
-    "ast_hash": "5f20e63cdb38f78ff8645bcc6b5e243a",
+    "mtime": 1796447094.4139774,
+    "seen": 1796567934.955467,
+    "ast_hash": "2adbd3189ea16937d68e4f8803361d02",
     "semantic_hash": ""
   },
   "specify-skill/.specify/init-options.json": {
@@ -1217,18 +1217,6 @@
     "ast_hash": "f8b4f62d384defa0a559bdbbaacb0540",
     "semantic_hash": ""
   },
-  "src/pylos/residential/residents/filter/workspace/filter.py": {
-    "mtime": 1795106037.3017242,
-    "seen": 1795106596.0752892,
-    "ast_hash": "e7f0f1f695946d81dcde4445bace78e7",
-    "semantic_hash": ""
-  },
-  "src/pylos/residential/residents/filter/workspace/modelShift.md": {
-    "mtime": 1795170797.738762,
-    "seen": 1795172197.6173162,
-    "ast_hash": "97f7d841d27f120165f106989f0144aa",
-    "semantic_hash": ""
-  },
   "src/pylos/gate/fence/web_limit/__init__.py": {
     "mtime": 1795145712.8011553,
     "seen": 1795146208.6441047,
@@ -1356,9 +1344,9 @@
     "semantic_hash": ""
   },
   "tests/lobby/office/test_model_calls.py": {
-    "mtime": 1795154452.2975612,
-    "seen": 1795154696.7627246,
-    "ast_hash": "2fcd85d50dd74f7ad90eabe567699f25",
+    "mtime": 1796313876.8569274,
+    "seen": 1796313901.5144823,
+    "ast_hash": "e973f5bf0bc4ab65a9a9c5cb86685e41",
     "semantic_hash": ""
   },
   "src/pylos/lobby/office/model_calls/model_keys.md": {
@@ -1374,9 +1362,9 @@
     "semantic_hash": ""
   },
   "src/pylos/lobby/office/agent_tools/create_image.py": {
-    "mtime": 1795156542.6482265,
-    "seen": 1795156628.9190857,
-    "ast_hash": "7061d7bc467e6b2e844d8f4ad5221744",
+    "mtime": 1796313876.7477925,
+    "seen": 1796313901.5144823,
+    "ast_hash": "27b54b400847d54d094067fc609052ad",
     "semantic_hash": ""
   },
   "src/pylos/lobby/office/model_calls/results.py": {
@@ -1469,10 +1457,10 @@
     "ast_hash": "e5b3573117ba290a567b8395870263c3",
     "semantic_hash": ""
   },
-  "src/pylos/residential/residents/filter/workspace/group-when-to-speak.md": {
-    "mtime": 1795169552.464374,
-    "seen": 1795172197.6173162,
-    "ast_hash": "ee41d5f437245e413d040bec1c99a3dd",
+  "src/pylos/residential/residents/filter/workspace/filter.py": {
+    "mtime": 1796444989.2308273,
+    "seen": 1796445087.1703932,
+    "ast_hash": "e7f0f1f695946d81dcde4445bace78e7",
     "semantic_hash": ""
   }
 }
