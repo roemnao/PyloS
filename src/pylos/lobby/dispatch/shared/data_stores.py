@@ -7,17 +7,20 @@ thay vì tin vào bản đang giữ trong RAM.
 
 from __future__ import annotations
 
+import json
 import os
 import re
+import shutil
 from collections import deque
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
-from pylos.lobby.dispatch.shared.userdata_paths import ACTIVE_MODEL_FILE, MEMORYDATA_FILE, SESSION_HISTORY_FILE, done_file
+from pylos.lobby.dispatch.shared.userdata_paths import ACTIVE_MODEL_FILE, LOST_MEMORY_DIR, MEMORYDATA_FILE, SESSION_HISTORY_FILE, done_file, memorydata_day, memorydata_name
 from pylos.lobby.dispatch.shared.text_files import JsonLinesFile, JsonObjectFile
 from pylos.gate.fence.speech_limit.text_fold import fold
-from pylos.lobby.dispatch.clock.vietnam_time import now_ms, today_vn
+from pylos.lobby.dispatch.clock.vietnam_time import VN_TZ, now_ms, now_vn, today_vn
 
 MODE_ALL = "all"
 MODE_DEFAULT = "default"
@@ -275,27 +278,95 @@ class HistoryStore:
         self._file(chat_id).rewrite([])
 
 
+SUMMARY_ROLE = "summary"  # dòng đầu file memorydata hôm nay: tóm tắt các ngày trước
+SUMMARY_INPUT_CHARS = 100_000  # tóm tắt chỉ đọc từng này ký tự tin mới nhất (file 1 MB gửi hết thì hết hạn mức token ngày)
+
+
+def clip_words(text: str, max_words: int) -> str:
+    """Cắt còn tối đa `max_words` từ (model đôi khi viết dài hơn lời dặn)."""
+    words = text.split()
+    if max_words <= 0 or len(words) <= max_words:
+        return text.strip()
+    return " ".join(words[:max_words]) + "…"
+
+
+def memory_line(record: dict[str, Any], bot: str = "Trợ lý", limit: int = 500) -> str:
+    """Một tin memorydata thành dòng "[dd/mm HH:MM] Tên: nội dung" (cho tool doc_memorydata và bản tóm tắt)."""
+    when = datetime.fromtimestamp(int(record.get("t") or 0) / 1000, VN_TZ).strftime("%d/%m %H:%M")
+    who = bot if record.get("role") == "model" else str(record.get("name") or "?")
+    kind = record.get("type", "text")
+    if kind == "text":
+        text = str(record.get("text") or "")
+    else:
+        label = {"photo": "ảnh", "video": "video", "voice": "ghi âm"}.get(kind, "ảnh/sticker/tệp")
+        text = f"[{label}] {record.get('text') or ''}".strip()
+    return f"[{when}] {who}: {text[:limit]}"
+
+
+@dataclass
+class ArchivePlan:
+    """Việc cất memorydata ngày cũ của một túp lều (MemoryDataStore.archive_plan)."""
+    files: list[Path]  # mọi file ngày cũ còn trong túp lều, cũ trước: sẽ chuyển vào lost_memory
+    previous: str  # tóm tắt gần nhất đang có (dòng đầu của file mới nhất có tóm tắt)
+    text: str  # tin của các file chưa được tóm tắt; rỗng = không cần gọi AI
+    names: dict[Path, str] = field(default_factory=dict)  # tên file trong lost_memory
+
+    def prompt(self) -> str:
+        previous = f"Tóm tắt trước đó:\n{self.previous}\n\n" if self.previous else ""
+        return f"{previous}Tin nhắn:\n{self.text}"
+
+
 class MemoryDataStore:
-    """huts/<chat_id>/memorydata.txt: MỌI tin của hội thoại (kể cả tin bộ lọc chặn), mỗi dòng một JSON.
+    """huts/<chat_id>/memorydata_<dd-mm-yyyy>.txt: MỌI tin trong ngày của hội thoại (kể cả tin bộ lọc chặn), mỗi dòng một JSON.
 
     {"t", "role": "user"|"model", "msg_id", "uid", "name", "type": "text"|"other", "text",
      "filter": {"passed", "stage", "reason"}}   (câu trả lời của bot không có "filter")
+    Dòng đầu có thể là tóm tắt các ngày trước: {"t", "role": "summary", "text", "from": [tên file đã tóm tắt]}.
+
+    Sang ngày mới, bot tóm tắt file ngày cũ vào đầu file hôm nay rồi chuyển file cũ vào huts/<chat_id>/lost_memory/
+    (archive_plan + archive). File ngày cũ chưa chuyển được (AI lỗi) vẫn được đọc như thường. memorydata.txt kiểu cũ
+    (trước khi chia theo ngày) được coi là file ngày cũ.
 
     Khác HistoryStore (session gửi cho Gemini, chỉ có tin qua lọc). Bot đọc file này qua tool doc_memorydata.
     """
 
-    def __init__(self, huts_dir: Path, keep: int = 5000) -> None:
+    def __init__(self, huts_dir: Path, keep: int = 5000, today: Callable[[], date] | None = None) -> None:
         self._dir = huts_dir
         self.keep = keep
+        self._today = today or (lambda: now_vn().date())
+
+    def hut(self, chat_id: str) -> Path:
+        return self._dir / safe_name(chat_id)
 
     def path(self, chat_id: str) -> Path:
-        return hut_file(self._dir, chat_id, MEMORYDATA_FILE)
+        """File memorydata của hôm nay (giờ Việt Nam)."""
+        return self.hut(chat_id) / memorydata_name(self._today())
+
+    def lost_dir(self, chat_id: str) -> Path:
+        return self.hut(chat_id) / LOST_MEMORY_DIR
+
+    def old_files(self, chat_id: str) -> list[Path]:
+        """File memorydata không phải của hôm nay còn trong túp lều (kể cả memorydata.txt kiểu cũ), cũ trước."""
+        hut = self.hut(chat_id)
+        today = self.path(chat_id).name
+        try:
+            entries = list(hut.iterdir())
+        except (FileNotFoundError, NotADirectoryError):
+            return []
+        found = [(date.min, p) if p.name == MEMORYDATA_FILE else (memorydata_day(p.name), p)
+                 for p in entries if p.name != today and p.is_file()]
+        return [p for day, p in sorted((d, p) for d, p in found if d is not None)]
+
+    def _files_newest_first(self, chat_id: str) -> list[Path]:
+        return [self.path(chat_id), *reversed(self.old_files(chat_id))]
 
     def _append(self, chat_id: str, record: dict[str, Any]) -> None:
         f = JsonLinesFile(self.path(chat_id))
         f.append(record)
         if self.keep and f.count_lines() > self.keep * 2:
-            f.trim(self.keep)
+            records = f.read_all()
+            head = records[:1] if records and records[0].get("role") == SUMMARY_ROLE else []
+            f.rewrite(head + records[len(head):][-self.keep:])  # cắt bớt tin nhưng giữ tóm tắt ở đầu
 
     def add_user(self, chat_id: str, *, msg_id: str | None, uid: str, name: str, text: str | None,
                  is_text: bool, decision: dict[str, Any], kind: str = "") -> None:
@@ -310,7 +381,93 @@ class MemoryDataStore:
         self._append(chat_id, {"t": now_ms(), "role": "model", "text": text})
 
     def recent(self, chat_id: str, n: int) -> list[dict[str, Any]]:
-        return JsonLinesFile(self.path(chat_id)).tail(n) if n > 0 else []
+        """`n` tin gần nhất (không gồm dòng tóm tắt): file hôm nay, thiếu thì đọc thêm file ngày cũ chưa cất."""
+        if n <= 0:
+            return []
+        records: list[dict[str, Any]] = []
+        for path in self._files_newest_first(chat_id):
+            records = [r for r in JsonLinesFile(path).read_all() if r.get("role") != SUMMARY_ROLE] + records
+            if len(records) >= n:
+                break
+        return records[-n:]
+
+    @staticmethod
+    def _head(path: Path) -> dict[str, Any] | None:
+        """Dòng tóm tắt ở đầu file, nếu có."""
+        try:
+            with open(path, encoding="utf-8") as fh:
+                first = fh.readline().strip()
+        except (FileNotFoundError, NotADirectoryError):
+            return None
+        try:
+            record = json.loads(first) if first else None
+        except json.JSONDecodeError:
+            return None
+        return record if isinstance(record, dict) and record.get("role") == SUMMARY_ROLE else None
+
+    def summary(self, chat_id: str) -> str:
+        """Tóm tắt các ngày trước đang có (rỗng nếu chưa có)."""
+        for path in self._files_newest_first(chat_id):
+            head = self._head(path)
+            if head:
+                return str(head.get("text") or "")
+        return ""
+
+    def _lost_name(self, path: Path) -> str:
+        """Tên trong lost_memory: giữ tên file ngày; memorydata.txt kiểu cũ lấy ngày của tin cuối."""
+        if path.name != MEMORYDATA_FILE:
+            return path.name
+        records = JsonLinesFile(path).read_all()
+        stamp = int(records[-1].get("t") or 0) / 1000 if records else 0
+        when = datetime.fromtimestamp(stamp or path.stat().st_mtime, VN_TZ)
+        return memorydata_name(when.date())
+
+    def archive_plan(self, chat_id: str, max_chars: int = SUMMARY_INPUT_CHARS) -> ArchivePlan | None:
+        """Có file ngày cũ trong túp lều thì trả việc cần làm; None nếu không có gì để cất.
+
+        File đã nằm trong "from" của một dòng tóm tắt (bot tắt giữa lúc cất) thì chỉ chuyển đi, không tóm tắt lại."""
+        files = self.old_files(chat_id)
+        if not files:
+            return None
+        previous, covered = "", set()
+        for path in self._files_newest_first(chat_id):
+            head = self._head(path)
+            if head:
+                covered.update(str(n) for n in head.get("from") or [])
+                previous = previous or str(head.get("text") or "")
+        lines = [memory_line(r) for path in files if path.name not in covered
+                 for r in JsonLinesFile(path).read_all() if r.get("role") != SUMMARY_ROLE]
+        text = "\n".join(lines)
+        if len(text) > max_chars:
+            text = text[-max_chars:].partition("\n")[2]  # bỏ dòng bị cắt dở ở đầu
+        return ArchivePlan(files, previous, text, {p: self._lost_name(p) for p in files})
+
+    def archive(self, chat_id: str, plan: ArchivePlan, summary: str | None) -> list[Path]:
+        """Ghi `summary` lên đầu file hôm nay (None/rỗng: không ghi), rồi chuyển các file ngày cũ vào lost_memory.
+
+        Ghi tóm tắt trước, chuyển file sau: tắt giữa chừng thì lần sau chỉ chuyển nốt (xem archive_plan).
+        Không có await ở giữa nên tin mới của cùng hội thoại không chen vào lúc đọc-sửa-ghi."""
+        today = JsonLinesFile(self.path(chat_id))
+        if summary:
+            records = [r for r in today.read_all() if r.get("role") != SUMMARY_ROLE]
+            head = {"t": now_ms(), "role": SUMMARY_ROLE, "text": summary, "from": [p.name for p in plan.files]}
+            today.rewrite([head, *records])
+        elif not today.path.exists():
+            today.rewrite([])  # không có gì để tóm tắt: tạo file hôm nay luôn
+        lost = self.lost_dir(chat_id)
+        lost.mkdir(parents=True, exist_ok=True)
+        moved = []
+        for path in plan.files:
+            if not path.exists():
+                continue
+            name = plan.names.get(path) or path.name
+            target, number = lost / name, 1
+            while target.exists():  # trùng tên (ví dụ memorydata.txt kiểu cũ cùng ngày): thêm _2, _3...
+                number += 1
+                target = lost / f"{Path(name).stem}_{number}{Path(name).suffix}"
+            shutil.move(str(path), str(target))
+            moved.append(target)
+        return moved
 
 
 class ActiveModelStore:

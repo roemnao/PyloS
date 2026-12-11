@@ -2,7 +2,8 @@
 
     management/owner/secrets/   khoá & thông số người dùng nhập: settings.env, zalo_login_session.json
     management/owner/runtime/   bot tự quản lý: logs/, *.lock, *.pid, bot_status.txt, standby, handover_backups/...
-    gate/guest_house/huts/<chat_id>/   túp lều của MỘT người hoặc MỘT nhóm Zalo: memorydata.txt (mọi tin), session_history.txt (gửi cho Gemini)
+    gate/guest_house/huts/<chat_id>/   túp lều của MỘT người hoặc MỘT nhóm Zalo: memorydata_<dd-mm-yyyy>.txt (mọi tin trong ngày),
+                                       lost_memory/ (memorydata các ngày trước, bot không đọc), session_history.txt (gửi cho Gemini)
     gate/guest_house/data/      cài đặt và thống kê chung: group_settings.txt, daily_stats.txt, token_usage.txt, ...
     residential/residents/pylos/workspace/   tài liệu riêng của bot (SOUL.md...), bot đọc hết; MEMORY.md (ghi nhớ). Git theo dõi (trừ .backup/)
     gate/fence/SYSTEM.md                     quy tắc chung của bot (nằm ở hàng rào, bot không tự sửa), git theo dõi
@@ -19,9 +20,11 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import shutil
 import sys
 import time
+from datetime import date
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -69,7 +72,9 @@ ASSIGNED_EVENTS_FILE = "assigned_events.txt"  # lịch bot đã giao cho ngườ
 MEMORYDATA_DIR = "memorydata"                 # (bố cục cũ) thư mục chứa mọi tin; nay mỗi túp lều có memorydata.txt
 SESSION_HISTORY_DIR = "session_history"       # (bố cục cũ) thư mục session; nay mỗi túp lều có session_history.txt
 # ---------- tên file bên trong một túp lều (HUTS_REL/<chat_id>/) ----------
-MEMORYDATA_FILE = "memorydata.txt"            # mọi tin của hội thoại, kèm kết quả bộ lọc
+MEMORYDATA_FILE = "memorydata.txt"            # (bố cục cũ) mọi tin của hội thoại; nay mỗi ngày một file, xem memorydata_name
+MEMORYDATA_PREFIX = "memorydata_"             # memorydata_<ngày>-<tháng>-<năm>.txt: mọi tin trong ngày, kèm kết quả bộ lọc
+LOST_MEMORY_DIR = "lost_memory"               # memorydata của các ngày trước (đã tóm tắt vào file hôm nay), bot không đọc
 SESSION_HISTORY_FILE = "session_history.txt"  # session: tin qua bộ lọc + câu trả lời (gửi cho Gemini)
 ACTIVE_MODEL_FILE = "active_model.txt"        # model + thinking + hồ sơ mà bot lọc đang giữ cho cuộc trò chuyện này
 CONSOLE_TEST_DIR = "console_test"             # dữ liệu riêng của chế độ chat thử `python -m bot console`
@@ -125,6 +130,25 @@ def app_home() -> Path:
 
 APP_HOME = app_home()
 ENV_FILE = APP_HOME / ENV_REL
+
+
+def memorydata_name(day: date) -> str:
+    """11/12/2026 -> memorydata_11-12-2026.txt"""
+    return f"{MEMORYDATA_PREFIX}{day:%d-%m-%Y}.txt"
+
+
+_MEMORYDATA_NAME = re.compile(rf"^{MEMORYDATA_PREFIX}(\d{{2}})-(\d{{2}})-(\d{{4}})\.txt$")
+
+
+def memorydata_day(name: str) -> date | None:
+    """Ngày của file memorydata_<dd>-<mm>-<yyyy>.txt; None nếu không phải tên đó."""
+    match = _MEMORYDATA_NAME.match(name)
+    if not match:
+        return None
+    try:
+        return date(int(match.group(3)), int(match.group(2)), int(match.group(1)))
+    except ValueError:
+        return None
 
 
 def done_file(name: str) -> str:

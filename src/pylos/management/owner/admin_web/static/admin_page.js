@@ -675,7 +675,7 @@ async function renderHistory(main) {
   // Session: tin đã qua bộ lọc (bot dùng làm ngữ cảnh). Memorydata: mọi tin, kèm kết quả bộ lọc.
   const VIEWS = {
     session: { api: "history", note: "Session: lịch sử bot dùng làm ngữ cảnh, chỉ gồm tin đã qua bộ lọc và câu trả lời của bot." },
-    memory: { api: "memorydata", note: "Memorydata: mọi tin của cuộc trò chuyện (data/memorydata), kèm kết quả bộ lọc. Tin bị chặn có viền đứt." },
+    memory: { api: "memorydata", note: "Memorydata: mọi tin hôm nay của cuộc trò chuyện (huts/<chat>/memorydata_<ngày>.txt), kèm kết quả bộ lọc; tin bị chặn có viền đứt. Các ngày trước chỉ còn bản tóm tắt ở đầu, file cũ nằm trong lost_memory." },
   };
   state.historyView = state.historyView || "session";
   const note = h("p", { class: "muted small" });
@@ -698,7 +698,9 @@ async function renderHistory(main) {
     if (!force && key === lastKey) return;
     lastKey = key;
     const nearBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
-    chat.replaceChildren(...(data.messages.length ? data.messages.map((m) =>
+    const summary = data.summary ? [h("div", { class: "bubble model" },
+      h("span", { class: "meta", text: "Tóm tắt các ngày trước" }), data.summary)] : [];
+    chat.replaceChildren(...summary, ...(data.messages.length ? data.messages.map((m) =>
       h("div", { class: `bubble ${m.role === "model" ? "model" : "user"}${m.filter && !m.filter.passed ? " blocked" : ""}` },
         h("span", { class: "meta", text: `${m.role === "model" ? "Bot" : (m.name || "Người dùng")} · ${timeText(m.t)}` }),
         m.type === "other" ? "[ảnh/sticker/tệp]" : m.text,

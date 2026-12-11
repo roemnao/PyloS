@@ -55,6 +55,16 @@ class FakeAgent:
     filter_error: Exception | None = None
     filter_profile = ""  # loại việc bộ lọc trả về (routine | reflective | coding)
 
+    # Tóm tắt memorydata ngày cũ giả: ghi lại đầu vào, trả summary_text (hoặc ném summary_error).
+    summary_text = "tóm tắt giả"
+    summary_error: Exception | None = None
+
+    async def summarize(self, text: str, max_words: int, **kwargs: Any) -> tuple[str, int]:
+        self.summaries = [*getattr(self, "summaries", []), (text, max_words)]
+        if self.summary_error is not None:
+            raise self.summary_error
+        return self.summary_text, 7
+
     async def classify(self, system: str, text: str, **kwargs: Any) -> tuple[dict[str, Any], int]:
         self.classify_calls.append(text)
         self.classify_systems.append(system)

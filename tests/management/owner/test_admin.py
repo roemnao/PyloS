@@ -128,6 +128,14 @@ def test_settings_update_keeps_comments_and_backs_up(client, env_path):
     assert fields["DAILY_TOKEN_BUDGET"] == "5000"
 
 
+def test_memory_summary_words_is_a_setting(client, env_path):
+    fields = {f["key"]: f for f in client.get("/api/settings", headers=AUTH).json()["fields"]}
+    assert fields["MEMORY_SUMMARY_WORDS"]["value"] == "300" and fields["MEMORY_SUMMARY_WORDS"]["kind"] == "int"
+    assert client.put("/api/settings", json={"values": {"MEMORY_SUMMARY_WORDS": "150"}}, headers=AUTH).status_code == 200
+    assert "MEMORY_SUMMARY_WORDS=150" in env_path.read_text(encoding="utf-8")
+    assert client.put("/api/settings", json={"values": {"MEMORY_SUMMARY_WORDS": "-1"}}, headers=AUTH).status_code == 400
+
+
 @pytest.mark.parametrize("values", [
     {"DAILY_TOKEN_BUDGET": "abc"},
     {"HISTORY_TURNS": "0"},

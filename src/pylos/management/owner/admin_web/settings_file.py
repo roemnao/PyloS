@@ -45,7 +45,12 @@ FIELDS: tuple[FieldSpec, ...] = (
     FieldSpec("FILTER_CONTEXT_LINES", "Số tin gần nhất đưa cho bộ lọc",
               "Giúp bộ lọc hiểu câu hỏi tiếp nối. 0 = chỉ xét tin mới.", kind="int", group="Bộ lọc & memorydata"),
     FieldSpec("MEMORYDATA_KEEP", "Số tin giữ lại mỗi hội thoại",
-              "Tối đa số dòng trong mỗi file data/memorydata/<chat>.txt. 0 = không giới hạn.",
+              "Tối đa số tin trong file memorydata của một ngày (huts/<chat>/memorydata_<ngày>.txt). 0 = không giới hạn.",
+              kind="int", group="Bộ lọc & memorydata"),
+    FieldSpec("MEMORY_SUMMARY_WORDS", "Số từ nhớ được từ các ngày trước",
+              "Sang ngày mới, memorydata của ngày cũ được tóm tắt trong tối đa từng này từ và đặt ở đầu file hôm nay; "
+              "file cũ chuyển vào lost_memory/ của túp lều (bot không đọc nữa). Bot thấy tóm tắt khi gọi doc_memorydata. "
+              "Tóm tắt dùng model bộ lọc và tính vào hạn mức token. 0 = không tóm tắt (chỉ cất file cũ).",
               kind="int", group="Bộ lọc & memorydata"),
     FieldSpec("MEDIA_INPUT", "Cho bot xem ảnh, video, nghe tin thoại",
               "Bật: chat riêng gửi ảnh/video/tin thoại thì Gemini xem hoặc nghe và trả lời; trong nhóm chỉ khi gọi bot (chú thích có /bot, @tag, tên bot) hoặc vừa gọi bot trong 2 phút. Tốn token hơn tin chữ.",
