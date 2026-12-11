@@ -430,3 +430,63 @@ def test_group_model_mode_and_held_model_are_exposed(client, tmp_path):
     row = next(g for g in data["groups"] if g["chat_id"] == "g1")
     assert row["model_mode"] == "fixed" and row["active_model"]["model"] == "gemini-4-hydrogen"
     assert data["model_modes"] == ["flexible", "fixed"]
+
+
+# ---------- khởi động lại giao diện ----------
+
+class _NowTimer:
+    """Thay threading.Timer: chạy ngay, để test không phải chờ."""
+
+    def __init__(self, delay, func, args=None):
+        self.func, self.args = func, args or []
+
+    def start(self):
+        self.func(*self.args)
+
+
+def test_restart_admin_uses_desktop_hook(env_path, tmp_path, monkeypatch):
+    from pylos.management.owner.admin_web import admin_web_server
+
+    monkeypatch.setattr(admin_web_server.threading, "Timer", _NowTimer)
+    calls = []
+    app = create_app(AdminContext(env_path, tmp_path, restart=lambda: calls.append("gui")), 8081)
+    res = TestClient(app, base_url=BASE).post("/api/admin/restart", headers=AUTH).json()
+    assert res["ok"] and calls == ["gui"]
+
+
+def test_restart_admin_relaunches_standalone_server(client, monkeypatch):
+    from pylos.management.owner.admin_web import admin_web_server
+
+    monkeypatch.setattr(admin_web_server.threading, "Timer", _NowTimer)
+    calls = []
+    monkeypatch.setattr(bot_process, "relaunch_admin", lambda settings: calls.append(settings))
+    res = client.post("/api/admin/restart", headers=AUTH).json()
+    assert res["ok"] and len(calls) == 1
+    assert client.post("/api/admin/restart").status_code == 401
+
+
+@pytest.mark.parametrize("systemd", [True, False])
+def test_relaunch_admin_exits_for_systemd_or_spawns_new(systemd, env_path, tmp_path, monkeypatch):
+    from pylos.lobby.dispatch.shared.config import Settings
+
+    settings = Settings.from_env({**settings_file.read_values(env_path)}, base_dir=tmp_path)
+    bot_process.write_pid(settings, bot_process.ADMIN)
+    monkeypatch.setattr(bot_process, "under_systemd", lambda: systemd)
+    spawned, exits = [], []
+    monkeypatch.setattr(bot_process, "_spawn", lambda service: spawned.append(service))
+    monkeypatch.setattr(bot_process.os, "_exit", lambda code: exits.append(code))
+    bot_process.relaunch_admin(settings)
+    if systemd:
+        # systemd (Restart=on-failure) tự bật lại: chỉ cần thoát với mã lỗi, không tự bật bản mới.
+        assert exits == [bot_process.EXIT_ADMIN_RESTART] and spawned == []
+    else:
+        assert exits == [0] and spawned == [bot_process.ADMIN]
+        assert bot_process.read_pid(settings, bot_process.ADMIN) is None
+
+
+def test_under_systemd_reads_invocation_id(monkeypatch):
+    monkeypatch.setenv("INVOCATION_ID", "abc")
+    monkeypatch.setattr(bot_process.os, "name", "posix")
+    assert bot_process.under_systemd()
+    monkeypatch.delenv("INVOCATION_ID")
+    assert not bot_process.under_systemd()

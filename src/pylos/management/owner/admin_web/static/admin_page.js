@@ -378,6 +378,36 @@ async function serverAction(side, action, label, button) {
   await loadServers();
 }
 
+// Khởi động lại trang quản lý (của máy này hoặc của VPS), rồi chờ nó sống lại.
+async function restartAdmin(side, title, button) {
+  if (!confirm(`Khởi động lại giao diện quản lý trên ${title}? Trang mất kết nối vài giây, bot vẫn chạy bình thường.`)) return;
+  button.disabled = true;
+  button.textContent = "Đang khởi động lại…";
+  try {
+    const res = await api("/api/admin/restart", { method: "POST", side });
+    toast(res.message, res.ok ? "ok" : "error");
+    if (!res.ok) { button.disabled = false; button.textContent = "Khởi động lại giao diện"; return; }
+  } catch (err) {
+    reportError(err);
+    button.disabled = false;
+    button.textContent = "Khởi động lại giao diện";
+    return;
+  }
+  await new Promise((r) => setTimeout(r, 4000));
+  const deadline = Date.now() + 60000;
+  while (Date.now() < deadline) {
+    try {
+      await api("/api/status", { side });
+      if (side === "local") { location.reload(); return; }
+      toast(`Giao diện ${title} đã chạy lại.`, "ok");
+      await loadServers();
+      return;
+    } catch { await new Promise((r) => setTimeout(r, 2000)); }
+  }
+  toast(`Chưa thấy giao diện ${title} chạy lại sau 1 phút. Xem log.`, "error");
+  await loadServers();
+}
+
 // ---- kết nối VPS bằng Google: đăng nhập một lần, máy này giữ khoá thiết bị của VPS ----
 
 let vpsLoginTimer = null;
@@ -480,6 +510,9 @@ function serverCard(side, title, data, error, remote = false) {
   if (v.git || data.supervisor === "systemd") {
     act("update", "Đang cập nhật", v.behind ? "Cập nhật ngay" : "Cập nhật code", v.behind ? "btn primary" : "btn");
   }
+  buttons.push(h("button", { class: "btn", type: "button", text: "Khởi động lại giao diện",
+    title: "Nạp lại code mới cho trang quản lý (sau khi cập nhật). Bot không bị ảnh hưởng.",
+    onclick: (e) => restartAdmin(side, title, e.target) }));
   if (remote) buttons.push(h("button", { class: "btn ghost", type: "button", text: "Ngắt kết nối", onclick: disconnectVps }));
   return h("div", { class: `card server ${side}` },
     h("div", { class: "row between" }, h("h2", { text: title }), h("span", { class: `pill ${badge[0]}`, text: badge[1] })),
