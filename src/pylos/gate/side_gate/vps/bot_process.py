@@ -16,11 +16,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from pylos.lobby.dispatch.shared.config import LOADED_FROM_DOTENV, PROJECT_ROOT, Settings, is_frozen
+from pylos.lobby.dispatch.shared.config import LOADED_FROM_DOTENV, PROJECT_ROOT, ConfigError, Settings, is_frozen
 from pylos.lobby.dispatch.shared.storage import FailedStore, GroupStore, StateStore, StatsStore, UsageStore
 from pylos.lobby.dispatch.lifecycle.process_lock import AlreadyRunning, InstanceLock
 from pylos.lobby.dispatch.clock.vietnam_time import now_ms
-from pylos.lobby.dispatch.shared.userdata_paths import BOT_STATUS_FILE, DAILY_STATS_FILE, FAILED_REPLIES_FILE, GROUP_SETTINGS_FILE, GUI_LOCK_FILE, STANDBY_FILE, TOKEN_USAGE_FILE
+from pylos.lobby.dispatch.shared.userdata_paths import BOT_STATUS_FILE, BOT_WANTED_FILE, DAILY_STATS_FILE, FAILED_REPLIES_FILE, GROUP_SETTINGS_FILE, GUI_LOCK_FILE, STANDBY_FILE, TOKEN_USAGE_FILE
 
 # Mã thoát của `bot run` khi máy đang ở chế độ chờ (bot đã chuyển sang máy khác). systemd không bật lại
 # với mã này (RestartPreventExitStatus=5), scripts/run-forever.ps1 cũng không.
@@ -289,8 +289,41 @@ def _stop_systemd(settings: Settings) -> Result:
     return Result(1, "Đã gửi lệnh dừng service pylos-bot nhưng bot vẫn còn giữ khóa. Xem log.")
 
 
+# ---------- bot cần chạy: bật lại sau khi giao diện khởi động lại ----------
+
+def wanted_path(settings: Settings) -> Path:
+    return settings.system_dir / BOT_WANTED_FILE
+
+
+def is_wanted(settings: Settings) -> bool:
+    return wanted_path(settings).exists()
+
+
+def set_wanted(settings: Settings, wanted: bool) -> None:
+    """Bật bot thì ghi nhớ, tắt tay thì xoá. Bot bị tắt theo giao diện (systemd dừng cả nhóm tiến trình) thì vẫn nhớ."""
+    path = wanted_path(settings)
+    if wanted:
+        settings.system_dir.mkdir(parents=True, exist_ok=True)
+        path.write_text(str(now_ms()), encoding="utf-8")
+    else:
+        path.unlink(missing_ok=True)
+
+
+def resume_bot(settings: Settings) -> Result | None:
+    """Gọi khi giao diện trên VPS vừa khởi động: bot là tiến trình con của pylos-admin nên systemd tắt nó cùng
+    giao diện (cập nhật code, nút khởi động lại). Bot đang được bật trước đó thì bật lại; None nếu không cần."""
+    if not is_wanted(settings) or is_running(settings, BOT):
+        return None
+    try:
+        return start(settings, BOT)
+    except ConfigError as exc:
+        return Result(1, f"Lỗi cấu hình: {exc}")
+
+
 def start(settings: Settings, service: Service = BOT, *, force: bool = False) -> Result:
     if is_running(settings, service):
+        if service is BOT:
+            set_wanted(settings, True)
         return Result(0, f"{service.label} đã đang chạy.")
     if service is BOT:
         standby = standby_info(settings)
@@ -322,12 +355,16 @@ def start(settings: Settings, service: Service = BOT, *, force: bool = False) ->
     if child.poll() is not None:
         return Result(1, f"{service.label} không khởi động được (mã thoát {child.poll()}). Log gần nhất:\n"
                          f"{tail_log(settings, 10, service)}")
+    if service is BOT:
+        set_wanted(settings, True)
     if not ready():
         return Result(0, f"{service.label} đã chạy (pid {child.pid}) nhưng chưa xác nhận được sẵn sàng. Xem log.")
     return Result(0, f"Đã bật {service.label.lower()} (pid {child.pid}).")
 
 
 def stop(settings: Settings, service: Service = BOT) -> Result:
+    if service is BOT:
+        set_wanted(settings, False)
     if uses_systemd(settings, service):
         return _stop_systemd(settings)
     was_running = is_running(settings, service)

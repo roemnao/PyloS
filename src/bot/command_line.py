@@ -334,6 +334,16 @@ def _update(settings: Settings) -> int:
 
 
 GOOD_AFTER_SECONDS = 90
+RESUME_BOT_AFTER_SECONDS = 3  # giao diện trên VPS vừa lên: chờ chút rồi bật lại bot bị tắt theo nó
+ADMIN_SHUTDOWN_SECONDS = 5  # dừng giao diện: chờ kết nối đang mở đóng tối đa từng này giây
+
+
+def _resume_bot(settings: Settings) -> None:
+    from pylos.gate.side_gate.vps import bot_process
+
+    result = bot_process.resume_bot(settings)
+    if result is not None:
+        (log.info if result.ok else log.warning)("Bật lại bot sau khi giao diện khởi động lại: %s", result.message)
 
 
 def _mark_good(system_dir) -> None:
@@ -417,7 +427,11 @@ def _admin(settings: Settings, action: str, open_browser: bool) -> int:
         if open_browser:
             threading.Timer(1.5, webbrowser.open, [login_url]).start()
         threading.Timer(GOOD_AFTER_SECONDS, _mark_good, [settings.system_dir]).start()  # sống tới lúc này = bản tốt
-        uvicorn.run(app, host="127.0.0.1", port=settings.admin_port, log_config=None, access_log=False)
+        if bot_process.under_systemd():
+            threading.Timer(RESUME_BOT_AFTER_SECONDS, _resume_bot, [settings]).start()
+        # Trang quản lý giữ kết nối mở: không giới hạn thì khi dừng uvicorn chờ mãi, systemd đợi 90 giây rồi mới ép tắt.
+        uvicorn.run(app, host="127.0.0.1", port=settings.admin_port, log_config=None, access_log=False,
+                    timeout_graceful_shutdown=ADMIN_SHUTDOWN_SECONDS)
     except KeyboardInterrupt:
         pass
     finally:

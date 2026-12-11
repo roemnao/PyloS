@@ -110,3 +110,48 @@ def test_api_server_returns_info_without_secrets(tmp_path):
 def test_collect_skips_systemd_on_non_systemd(tmp_path):
     info = server_info.collect(make_settings(tmp_path))
     assert info["units"] is None and info["supervisor"] == "process"
+
+
+def test_bot_is_resumed_after_admin_restart_unless_stopped_by_hand(tmp_path, monkeypatch):
+    settings = make_settings(tmp_path)
+    running = {"bot": False}
+    spawned = []
+
+    class Child:
+        pid = 4242
+
+        @staticmethod
+        def poll():
+            return None
+
+    def fake_spawn(service):
+        spawned.append(service.name)
+        running["bot"] = True
+        return Child()
+
+    monkeypatch.setattr(bot_process, "_spawn", fake_spawn)
+    monkeypatch.setattr(bot_process, "is_running", lambda settings, service=bot_process.BOT: running["bot"])
+    monkeypatch.setattr(bot_process, "_wait", lambda predicate, seconds: predicate())
+    monkeypatch.setattr(bot_process, "_end_task", lambda service: None)
+
+    assert bot_process.resume_bot(settings) is None  # chưa từng bật: không tự bật
+    assert bot_process.start(settings).ok and bot_process.is_wanted(settings)
+
+    running["bot"] = False  # systemd dừng pylos-admin, bot là tiến trình con nên tắt theo
+    assert bot_process.resume_bot(settings).ok and spawned == ["bot", "bot"]
+    assert bot_process.resume_bot(settings) is None  # đang chạy rồi
+
+    monkeypatch.setattr(bot_process, "is_running",
+                        lambda settings, service=bot_process.BOT: running["bot"] and not bot_process.stop_flag(settings).exists())
+    assert bot_process.stop(settings).ok and not bot_process.is_wanted(settings)  # tắt tay: lần sau không tự bật
+    running["bot"] = False
+    assert bot_process.resume_bot(settings) is None and len(spawned) == 2
+
+
+def test_resume_respects_standby(tmp_path, monkeypatch):
+    settings = make_settings(tmp_path)
+    bot_process.set_wanted(settings, True)
+    bot_process.set_standby(settings, "Bot đang chạy ở máy khác.")
+    monkeypatch.setattr(bot_process, "_spawn", lambda service: pytest.fail("không được bật bot khi đang chờ"))
+    result = bot_process.resume_bot(settings)
+    assert result is not None and not result.ok and "chế độ chờ" in result.message
