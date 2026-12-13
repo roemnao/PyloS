@@ -114,6 +114,25 @@ def test_export_import_roundtrip_and_exclusions(tmp_path, clean_env, running):
         assert "data/stale.txt" in zf.namelist()  # dữ liệu cũ vẫn lấy lại được
 
 
+def test_filter_experience_travels_like_memory(tmp_path, clean_env, running):
+    _, src = make_side(tmp_path / "a", LOCAL_TOKEN)
+    _, dst = make_side(tmp_path / "b", VPS_TOKEN)
+    for side, text in ((src, "lỗi ở máy gửi"), (dst, "lỗi ở máy nhận")):
+        side.filter_workspace_dir.mkdir(parents=True)
+        (side.filter_workspace_dir / "experience.md").write_text(text, encoding="utf-8")
+        (side.filter_workspace_dir / "SOUL.md").write_text(f"soul {text}", encoding="utf-8")
+    bundle = tmp_path / "bundle.zip"
+    handover.export_bundle(src, bundle)
+    handover.import_bundle(dst, bundle)
+    assert (dst.filter_workspace_dir / "experience.md").read_text(encoding="utf-8") == "lỗi ở máy gửi"
+    assert (dst.filter_workspace_dir / "SOUL.md").read_text(encoding="utf-8") == "soul lỗi ở máy nhận"  # đi theo git
+
+    (src.filter_workspace_dir / "experience.md").unlink()  # nơi gửi không còn thì bên nhận cũng bỏ (đã sao lưu)
+    handover.export_bundle(src, bundle)
+    handover.import_bundle(dst, bundle)
+    assert not (dst.filter_workspace_dir / "experience.md").exists()
+
+
 def test_import_refused_while_bot_running(tmp_path, clean_env, running):
     _, src = make_side(tmp_path / "a", LOCAL_TOKEN)
     _, dst = make_side(tmp_path / "b", VPS_TOKEN)
