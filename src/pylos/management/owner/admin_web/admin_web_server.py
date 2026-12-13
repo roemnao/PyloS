@@ -12,6 +12,7 @@ Bảo mật (PLAN.md mục 11.5):
 from __future__ import annotations
 
 import asyncio
+import glob
 import hmac
 import json
 import logging
@@ -549,12 +550,35 @@ def create_app(ctx: AdminContext, port: int) -> FastAPI:
 
     # ---------- chỉ dẫn (workspace .md) ----------
 
-    def _workspace_path(settings: Settings, name: str) -> Path:
-        if name not in WORKSPACE_FILES:
-            raise HTTPException(404, "Chỉ sửa được SYSTEM hoặc MEMORY")
-        return settings.system_file if name == "SYSTEM" else settings.workspace_dir / WORKSPACE_FILES[name]
+    def _workspace_files(settings: Settings) -> dict[str, Path]:
+        """id -> file được xem/sửa: SYSTEM, MEMORY, rồi mọi .md trong workspace của bot (main/...) và bot lọc (filter/...).
 
-    @app.get("/api/workspace/{name}")
+        Đường dẫn chỉ lấy từ danh sách này, không ghép từ dữ liệu người gửi lên."""
+        files = {name: (settings.system_file if name == "SYSTEM" else settings.workspace_dir / file)
+                 for name, file in WORKSPACE_FILES.items()}
+        known = {p.resolve() for p in files.values()}
+        for bot, root in (("main", settings.workspace_dir), ("filter", settings.filter_workspace_dir)):
+            if not root.is_dir():
+                continue
+            for path in sorted(root.rglob("*"), key=lambda p: p.relative_to(root).as_posix().lower()):
+                rel = path.relative_to(root)
+                if (path.suffix.lower() != ".md" or not path.is_file() or any(part.startswith(".") for part in rel.parts)
+                        or path.resolve() in known or not path.resolve().is_relative_to(root.resolve())):
+                    continue
+                files[f"{bot}/{rel.as_posix()}"] = path
+        return files
+
+    def _workspace_path(settings: Settings, name: str) -> Path:
+        path = _workspace_files(settings).get(name)
+        if path is None:
+            raise HTTPException(404, "Không có file này trong workspace")
+        return path
+
+    @app.get("/api/workspace")
+    def list_workspace() -> dict[str, Any]:
+        return {"files": list(_workspace_files(ctx.settings()))}
+
+    @app.get("/api/workspace/{name:path}")
     def read_workspace(name: str) -> dict[str, Any]:
         settings = ctx.settings()
         path = _workspace_path(settings, name)
@@ -563,7 +587,7 @@ def create_app(ctx: AdminContext, port: int) -> FastAPI:
         except FileNotFoundError:
             return {"name": name, "content": "", "updated_at": None}
 
-    @app.put("/api/workspace/{name}")
+    @app.put("/api/workspace/{name:path}")
     def write_workspace(name: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
         settings = ctx.settings()
         path = _workspace_path(settings, name)
@@ -572,8 +596,9 @@ def create_app(ctx: AdminContext, port: int) -> FastAPI:
             raise HTTPException(400, "Nội dung không hợp lệ hoặc quá dài")
         if path.is_file():
             backup_dir = settings.workspace_dir / ".backup"  # sao lưu luôn ở workspace, kể cả khi sửa SYSTEM.md ở hàng rào
-            atomic_write_text(backup_dir / f"{name}-{now_vn():%Y%m%d-%H%M%S}.md", path.read_text(encoding="utf-8"))
-            for old in sorted(backup_dir.glob(f"{name}-*.md"))[:-20]:
+            slot = name.replace("/", "__").removesuffix(".md")
+            atomic_write_text(backup_dir / f"{slot}-{now_vn():%Y%m%d-%H%M%S}.md", path.read_text(encoding="utf-8"))
+            for old in sorted(backup_dir.glob(f"{glob.escape(slot)}-*.md"))[:-20]:
                 old.unlink(missing_ok=True)
         atomic_write_text(path, content.replace("\r\n", "\n"))
         return {"ok": True, "updated_at": int(path.stat().st_mtime * 1000)}
@@ -597,6 +622,7 @@ def create_app(ctx: AdminContext, port: int) -> FastAPI:
             "FILTER_CONTEXT_LINES": str(settings.filter_context_lines),
             "MEMORYDATA_KEEP": str(settings.memorydata_keep),
             "MEMORY_SUMMARY_WORDS": str(settings.memory_summary_words),
+            "EVALUATE_MESSAGES": str(settings.evaluate_messages),
             "ASSIGN_ALLOWED": settings.assign_allowed,
             "MEDIA_INPUT": "true" if settings.media_input else "false",
             "MEDIA_MAX_MB_PHOTO": str(settings.media_max_mb_photo),

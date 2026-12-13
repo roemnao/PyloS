@@ -9,6 +9,7 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
+EXPERIENCE_NAME = "experience.md"  # lỗi cũ do /evaluate filter ghi; luôn đứng cuối
 SHIFT_DOC = "SOUL.md"  # trong căn hộ: bảng hồ sơ (profile -> model, thinking, dự phòng) và cách nhận biết loại việc
 SHIFT_HEADING = "# Model shift"  # từ mục này tới hết file: phần dùng khi chỉ hỏi loại việc
 PROFILE_NAMES = ("routine", "reflective", "coding", "documents")
@@ -121,7 +122,8 @@ class FilterInstructions:
         if not self._workspace.is_dir():
             return []
         found, used = [], 0
-        for path in sorted(self._workspace.rglob("*"), key=lambda p: p.relative_to(self._workspace).as_posix().lower()):
+        for path in sorted(self._workspace.rglob("*"), key=lambda p: (
+                p.name == EXPERIENCE_NAME, p.relative_to(self._workspace).as_posix().lower())):
             rel = path.relative_to(self._workspace)
             if not path.is_file() or path.suffix.lower() not in DOC_SUFFIXES or any(part.startswith(".") for part in rel.parts):
                 continue
@@ -163,5 +165,7 @@ class FilterInstructions:
 
     def text(self, names: str) -> str:
         docs = self.docs()
+        if [name for name, _ in docs] == [EXPERIENCE_NAME]:
+            return ""  # chỉ có lỗi cũ thì chưa phải chỉ dẫn: bộ lọc dùng mặc định trong code
         body = docs[0][1] if len(docs) == 1 else "\n\n".join(f"## {name}\n{text}" for name, text in docs)
         return body.replace("{names}", names)

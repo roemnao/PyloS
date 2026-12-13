@@ -29,6 +29,9 @@ src/pylos/management/owner/runtime/
 src/pylos/gate/guest_house/data/
 src/pylos/gate/guest_house/huts/
 src/pylos/residential/residents/pylos/workspace/.backup/
+# /evaluate ghi trên máy chạy bot, có trích tin nhắn thật: không commit
+src/pylos/residential/residents/pylos/workspace/experience.md
+src/pylos/residential/residents/filter/workspace/experience.md
 src/pylos/lobby/office/agent_tools/custom/
 /userdata_backup_*.zip
 /data_backup_*.zip

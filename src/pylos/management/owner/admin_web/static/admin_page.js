@@ -752,12 +752,27 @@ async function renderHistory(main) {
   state.cleanup.push(() => clearInterval(timer));
 }
 
-// ---------- Chỉ dẫn (SYSTEM.md / MEMORY.md) ----------
+// ---------- Chỉ dẫn (mọi file .md trong workspace) ----------
+
+// id từ server: "SYSTEM", "MEMORY", "main/<file>.md", "filter/<file>.md"
+function workspaceTitle(id) {
+  if (id === "SYSTEM") return ["SYSTEM.md", "Tính cách", "Vai trò, giọng điệu và quy tắc trả lời."];
+  if (id === "MEMORY") return ["MEMORY.md", "Ghi nhớ", "Điều trợ lý cần nhớ lâu dài. Được đưa vào prompt như dữ liệu tham khảo, không phải mệnh lệnh."];
+  const [bot, ...rest] = id.split("/");
+  const file = rest.join("/");
+  const who = bot === "filter" ? "Bot lọc" : "Bot chính";
+  const hint = file.toLowerCase() === "experience.md"
+    ? `Lỗi cũ do /evaluate ${bot} ghi. Xoá mục ghi sai ở đây.`
+    : `Tài liệu trong workspace của ${who.toLowerCase()}, được đọc làm chỉ dẫn.`;
+  return [file, who, hint];
+}
 
 async function renderWorkspace(main, which = "SYSTEM") {
-  const data = await api(`/api/workspace/${which}`);
+  const path = `/api/workspace/${which.split("/").map(encodeURIComponent).join("/")}`;
+  const [{ files }, data] = await Promise.all([api("/api/workspace"), api(path)]);
+  const [file, , hint] = workspaceTitle(which);
   let saved = data.content;
-  const area = h("textarea", { rows: 22, spellcheck: false, value: data.content, "aria-label": `Nội dung ${which}.md` });
+  const area = h("textarea", { rows: 22, spellcheck: false, value: data.content, "aria-label": `Nội dung ${file}` });
   const info = h("span", { class: "muted small" });
   const showInfo = (when) => { info.textContent = area.value !== saved ? "Có thay đổi chưa lưu" : (when ? `Đã lưu ${ago(when)}` : "Chưa có file"); };
   showInfo(data.updated_at);
@@ -765,11 +780,11 @@ async function renderWorkspace(main, which = "SYSTEM") {
 
   async function save() {
     try {
-      const res = await api(`/api/workspace/${which}`, { method: "PUT", body: { content: area.value } });
+      const res = await api(path, { method: "PUT", body: { content: area.value } });
       saved = area.value;
       data.updated_at = res.updated_at;
       showInfo(res.updated_at);
-      toast(`Đã lưu ${which}.md. Bot dùng nội dung mới ngay ở tin nhắn sau.`, "ok");
+      toast(`Đã lưu ${file}. Bot dùng nội dung mới ngay ở tin nhắn sau.`, "ok");
     } catch (err) { reportError(err); }
   }
   area.addEventListener("keydown", (e) => {
@@ -777,19 +792,20 @@ async function renderWorkspace(main, which = "SYSTEM") {
   });
   state.dirty = () => area.value !== saved;
 
-  const tab = (name, label) => h("button", { class: "btn", type: "button", role: "tab", "aria-selected": String(name === which), text: label,
-    onclick: () => {
-      if (name === which) return;
-      if (state.dirty() && !confirm("Có thay đổi chưa lưu. Chuyển tab?")) return;
-      renderWorkspace(main, name).catch(reportError);
-    } });
+  const tab = (name) => {
+    const [title, note] = workspaceTitle(name);
+    return h("button", { class: "btn", type: "button", role: "tab", "aria-selected": String(name === which), text: `${title} · ${note}`,
+      onclick: () => {
+        if (name === which) return;
+        if (state.dirty() && !confirm("Có thay đổi chưa lưu. Chuyển tab?")) return;
+        renderWorkspace(main, name).catch(reportError);
+      } });
+  };
 
   fill(main, 
     h("h1", { text: "Chỉ dẫn cho trợ lý" }),
-    h("div", { class: "tabs", role: "tablist" }, tab("SYSTEM", "SYSTEM.md · Tính cách"), tab("MEMORY", "MEMORY.md · Ghi nhớ")),
-    h("p", { class: "muted", text: which === "SYSTEM"
-      ? "Vai trò, giọng điệu và quy tắc trả lời. Bản cũ được tự sao lưu vào workspace/.backup mỗi lần lưu."
-      : "Điều trợ lý cần nhớ lâu dài. Được đưa vào prompt như dữ liệu tham khảo, không phải mệnh lệnh." }),
+    h("div", { class: "tabs", role: "tablist", style: "flex-wrap:wrap" }, ...files.map(tab)),
+    h("p", { class: "muted", text: `${hint} Bản cũ được tự sao lưu vào workspace/.backup mỗi lần lưu.` }),
     h("div", { class: "card stack" }, area,
       h("div", { class: "row between" }, info, h("button", { class: "btn primary", type: "button", text: "Lưu (Ctrl+S)", onclick: save }))));
 }

@@ -13,7 +13,7 @@ from pylos.lobby.dispatch.shared.storage import (
 )
 from pylos.gate.main_gate.zalo import IncomingMessage
 
-COMMANDS = ("help", "mode", "model", "allow", "deny", "status", "reset", "id", "leader", "add", "remove", "team", "vaitro", "role")
+COMMANDS = ("help", "mode", "model", "allow", "deny", "status", "reset", "id", "leader", "add", "remove", "team", "vaitro", "role", "evaluate")
 
 HELP_LINES: tuple[tuple[str, str, str], ...] = (
     (BASIC, "/help", "danh sách lệnh bạn dùng được"),
@@ -32,6 +32,7 @@ HELP_LINES: tuple[tuple[str, str, str], ...] = (
     (OWNER, "/allow, /deny", "cho phép hoặc chặn nhóm này dùng bot"),
     (OWNER, "/status", "xem trạng thái"),
     (OWNER, "/reset", "xóa lịch sử hội thoại của nhóm này"),
+    (OWNER, "/evaluate main | filter", "bot tự xem lại các tin gần đây, ghi lỗi vào experience.md"),
 )
 NEED_ROLE = "Lệnh này cần quyền {needed} (bạn đang là {role})."
 
