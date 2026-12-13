@@ -460,6 +460,17 @@ class GeminiAgent:
         response, _ = await self._generate_any(text, config, self.chain(model), level="low")
         return (response.text or "").strip(), _usage_tokens(response)
 
+    async def review(self, system: str, text: str, *, model: str | None = None) -> tuple[dict[str, Any], int]:
+        """Tự đánh giá (/evaluate): đọc lại đoạn chat dài, trả JSON. Lỗi thì ném ngoại lệ cho bên gọi xử lý."""
+        config = self._types.GenerateContentConfig(
+            system_instruction=system,
+            temperature=0.2,
+            max_output_tokens=8192,  # tính cả token "suy nghĩ"
+            response_mime_type="application/json",
+        )
+        response, _ = await self._generate_any(text, config, self.chain(model), level="low")
+        return _classify_json(response), _usage_tokens(response)
+
     async def classify(self, system: str, text: str, *, model: str | None = None,
                        timeout: float = CLASSIFY_TIMEOUT) -> tuple[dict[str, Any], int]:
         """Câu hỏi có/không ngắn, trả JSON (dùng cho bộ lọc tin). Lỗi thì ném ngoại lệ cho bên gọi xử lý.

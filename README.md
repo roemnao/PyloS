@@ -285,6 +285,10 @@ Câu trả lời nhiều dòng được tách thành nhiều tin Zalo (trang Cà
 
 Nhóm vẫn phải được cho phép trước: gõ `/allow` trong nhóm, hoặc bật `ALLOW_ALL_CHATS=true`. Nhóm chưa được phép thì bot không lưu gì. Chế độ acc Zalo cá nhân nhận được mọi tin trong nhóm. Zalo Bot thì có thể chỉ nhận tin nhắc tới bot (Zalo chưa ghi rõ).
 
+## Tự đánh giá (`/evaluate`)
+
+Chủ bot gõ `/evaluate main` (xem lại câu trả lời) hoặc `/evaluate filter` (xem lại quyết định của bộ lọc) trong một chat. Bot đọc lại `EVALUATE_MESSAGES` tin gần nhất của chat đó (mặc định 50, đổi ở trang Cài đặt), ghi lỗi mới vào `experience.md` trong workspace của đúng bot: mỗi lỗi gồm một ví dụ và một dòng phân tích, dưới 200 từ. File được đọc như chỉ dẫn ở các tin sau; đầy (6.000 ký tự) thì bỏ lỗi cũ nhất. Xem và xoá mục ghi sai ở trang quản lý → **Chỉ dẫn**. File nằm trên máy chạy bot, git không theo dõi.
+
 ## Nối với web bot lịch iforgotmywayhome (repo quanlythoigian)
 
 PyloS và web bot lịch là **hai hệ thống độc lập**. Giữa hai bên chỉ có **một kết nối**: API giao lịch, dùng một khoá. PyloS **không** nhận cấu hình từ web, **không** gửi nhịp tim hay session lên web, và đăng nhập trang quản lý **không** đi qua web.

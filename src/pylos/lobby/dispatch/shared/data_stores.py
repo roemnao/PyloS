@@ -391,6 +391,19 @@ class MemoryDataStore:
                 break
         return records[-n:]
 
+    def history_for_review(self, chat_id: str, n: int) -> list[dict[str, Any]]:
+        """Như `recent` nhưng đọc cả lost_memory/ (các ngày đã cất): dùng cho /evaluate."""
+        records = self.recent(chat_id, n)
+        lost = self.lost_dir(chat_id)
+        if len(records) >= n or not lost.is_dir():
+            return records
+        dated = sorted((day, p) for p in lost.iterdir() if (day := memorydata_day(p.name)) is not None)
+        for _, path in reversed(dated):
+            records = [r for r in JsonLinesFile(path).read_all() if r.get("role") != SUMMARY_ROLE] + records
+            if len(records) >= n:
+                break
+        return records[-n:]
+
     @staticmethod
     def _head(path: Path) -> dict[str, Any] | None:
         """Dòng tóm tắt ở đầu file, nếu có."""

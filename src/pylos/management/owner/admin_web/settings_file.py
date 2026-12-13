@@ -52,6 +52,10 @@ FIELDS: tuple[FieldSpec, ...] = (
               "file cũ chuyển vào lost_memory/ của túp lều (bot không đọc nữa). Bot thấy tóm tắt khi gọi doc_memorydata. "
               "Tóm tắt dùng model bộ lọc và tính vào hạn mức token. 0 = không tóm tắt (chỉ cất file cũ).",
               kind="int", group="Bộ lọc & memorydata"),
+    FieldSpec("EVALUATE_MESSAGES", "Số tin bot đọc lại khi /evaluate",
+              "Lệnh /evaluate main hoặc /evaluate filter (chủ bot) đọc lại từng này tin gần nhất của chat đó, "
+              "ghi lỗi tìm được vào experience.md trong workspace. Tốn token, tính vào hạn mức ngày.",
+              kind="int", group="Bộ lọc & memorydata"),
     FieldSpec("MEDIA_INPUT", "Cho bot xem ảnh, video, nghe tin thoại",
               "Bật: chat riêng gửi ảnh/video/tin thoại thì Gemini xem hoặc nghe và trả lời; trong nhóm chỉ khi gọi bot (chú thích có /bot, @tag, tên bot) hoặc vừa gọi bot trong 2 phút. Tốn token hơn tin chữ.",
               kind="bool", group="Ảnh, video & web"),

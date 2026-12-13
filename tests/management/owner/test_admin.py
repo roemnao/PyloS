@@ -252,6 +252,28 @@ def test_workspace_edit_with_backup(client, tmp_path):
         assert client.get(f"/api/workspace/{name}", headers=AUTH).status_code == 404
 
 
+def test_workspace_lists_every_md_of_both_bots(client, tmp_path):
+    main = tmp_path / "workspace"
+    (main / "notes").mkdir(parents=True, exist_ok=True)
+    (main / ".backup").mkdir(exist_ok=True)
+    (main / "notes" / "a.md").write_text("ghi chú", encoding="utf-8")
+    (main / ".backup" / "old.md").write_text("cũ", encoding="utf-8")
+    (main / "secret.txt").write_text("không phải md", encoding="utf-8")
+    other = tmp_path / "src" / "pylos" / "residential" / "residents" / "filter" / "workspace"
+    other.mkdir(parents=True, exist_ok=True)
+    (other / "experience.md").write_text("lỗi cũ", encoding="utf-8")
+
+    files = client.get("/api/workspace", headers=AUTH).json()["files"]
+    assert files == ["SYSTEM", "MEMORY", "main/notes/a.md", "filter/experience.md"]
+    assert client.get("/api/workspace/filter/experience.md", headers=AUTH).json()["content"] == "lỗi cũ"
+    assert client.put("/api/workspace/main/notes/a.md", json={"content": "mới"}, headers=AUTH).status_code == 200
+    assert (main / "notes" / "a.md").read_text(encoding="utf-8") == "mới"
+    assert len(list((main / ".backup").glob("main__notes__a-*.md"))) == 1
+    for name in ("main/.backup/old.md", "main/secret.txt", "main/..%2F..%2F.env", "filter/new.md"):
+        assert client.get(f"/api/workspace/{name}", headers=AUTH).status_code == 404, name
+        assert client.put(f"/api/workspace/{name}", json={"content": "x"}, headers=AUTH).status_code == 404, name
+
+
 # ---------- log, tin lỗi, chat thử, tool, điều khiển ----------
 
 def test_logs_group_tracebacks_and_filter(client, tmp_path):

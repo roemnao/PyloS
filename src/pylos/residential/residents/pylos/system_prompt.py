@@ -42,6 +42,7 @@ class _CachedFile:
 MAX_WORKSPACE_CHARS = 60_000  # tổng tài liệu workspace đưa vào prompt; quá thì bỏ phần sau và ghi cảnh báo
 DOC_SUFFIXES = {".md", ".txt"}
 MEMORY_NAME = "MEMORY.md"
+EXPERIENCE_NAME = "experience.md"  # lỗi cũ do /evaluate ghi; luôn đứng cuối
 
 
 class PromptBuilder:
@@ -58,7 +59,8 @@ class PromptBuilder:
         if not self._workspace.is_dir():
             return []
         found = []
-        for path in sorted(self._workspace.rglob("*"), key=lambda p: p.relative_to(self._workspace).as_posix().lower()):
+        for path in sorted(self._workspace.rglob("*"), key=lambda p: (
+                p.name == EXPERIENCE_NAME, p.relative_to(self._workspace).as_posix().lower())):
             rel = path.relative_to(self._workspace)
             if (not path.is_file() or path.suffix.lower() not in DOC_SUFFIXES or any(part.startswith(".") for part in rel.parts)
                     or rel.as_posix() == MEMORY_NAME or path == self._system.path):
@@ -75,10 +77,14 @@ class PromptBuilder:
             kept.append((name, text))
         return kept
 
+    def system_text(self) -> str:
+        """Quy tắc chung (SYSTEM.md) đang dùng."""
+        return self._system.read() or FALLBACK_SYSTEM
+
     def build(self, *, is_group: bool, tool_names: list[str], members: list[str] | None = None,
               sender_role: str = "", team_names: list[str] | None = None) -> str:
         now = now_vn()
-        parts = [self._system.read() or FALLBACK_SYSTEM]
+        parts = [self.system_text()]
         for name, text in self.workspace_docs():  # tài liệu riêng của bot: bot là ai, trả lời thế nào
             parts.append(f"## {name}\n{text}")
         parts.append(
