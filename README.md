@@ -287,7 +287,7 @@ Nhóm vẫn phải được cho phép trước: gõ `/allow` trong nhóm, hoặc
 
 ## Tự đánh giá (`/evaluate`)
 
-Chủ bot gõ `/evaluate main` (xem lại câu trả lời) hoặc `/evaluate filter` (xem lại quyết định của bộ lọc) trong một chat. Bot đọc lại `EVALUATE_MESSAGES` tin gần nhất của chat đó (mặc định 50, đổi ở trang Cài đặt), ghi lỗi mới vào `experience.md` trong workspace của đúng bot: mỗi lỗi gồm một ví dụ và một dòng phân tích, dưới 200 từ. File được đọc như chỉ dẫn ở các tin sau; đầy (6.000 ký tự) thì bỏ lỗi cũ nhất. Xem và xoá mục ghi sai ở trang quản lý → **Chỉ dẫn**. File nằm trên máy chạy bot, git không theo dõi.
+Chủ bot gõ `/evaluate main` (xem lại câu trả lời) hoặc `/evaluate filter` (xem lại quyết định của bộ lọc) trong một chat. Bot đọc lại `EVALUATE_MESSAGES` tin gần nhất của chat đó (mặc định 50, đổi ở trang Cài đặt), ghi lỗi mới vào `experience.md` trong workspace của đúng bot: mỗi lỗi gồm một ví dụ và một dòng phân tích, dưới 200 từ. File được đọc như chỉ dẫn ở các tin sau; đầy (6.000 ký tự) thì bỏ lỗi cũ nhất. Xem và xoá mục ghi sai ở trang quản lý → **Chỉ dẫn**. File nằm trên máy chạy bot, git không theo dõi; gói chuyển máy mang theo như `MEMORY.md`.
 
 ## Nối với web bot lịch iforgotmywayhome (repo quanlythoigian)
 

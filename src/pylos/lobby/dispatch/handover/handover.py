@@ -4,6 +4,7 @@ Gói là một file zip gồm:
   data/...                   toàn bộ Settings.data_dir (cài đặt nhóm, thống kê...)
   huts/...                   toàn bộ Settings.huts_dir (túp lều: memorydata, session của từng người / nhóm)
   workspace/...              Settings.workspace_dir, chỉ khi nó nằm ngoài data_dir
+  filter_workspace/experience.md   lỗi cũ của bot lọc (/evaluate filter); tài liệu khác của bot lọc đi theo git
   system/processed_message_ids.txt   id tin đã xử lý, để bên nhận không trả lời lại tin cũ
   session/zalo_login_session.json    phiên acc Zalo cá nhân (nếu có)
   manifest.json              nơi gửi, giờ gửi, commit, chế độ nhận tin
@@ -26,6 +27,7 @@ from typing import Any
 from pylos.lobby.dispatch.shared.config import Settings
 from pylos.lobby.dispatch.clock.vietnam_time import now_ms, now_vn
 from pylos.gate.side_gate.vps import bot_process
+from pylos.lobby.office.self_review.experience import EXPERIENCE_NAME
 from pylos.lobby.dispatch.shared.userdata_paths import CONSOLE_TEST_DIR, HANDOVER_BACKUP_DIR, PROCESSED_IDS_FILE
 
 MAX_FILES = 100_000
@@ -40,6 +42,7 @@ MANIFEST = "manifest.json"
 LAYOUT_VERSION = 1
 SESSION_ARC = "session/zalo_login_session.json"
 IDS_ARC = f"system/{PROCESSED_IDS_FILE}"
+FILTER_EXPERIENCE_ARC = f"filter_workspace/{EXPERIENCE_NAME}"
 
 
 class HandoverError(Exception):
@@ -71,6 +74,9 @@ def _sources(settings: Settings) -> list[tuple[str, Path]]:
     items += [(f"huts/{p.relative_to(settings.huts_dir).as_posix()}", p) for p in _tree(settings.huts_dir)]
     if _workspace_outside_data(settings):
         items += [(f"workspace/{p.relative_to(settings.workspace_dir).as_posix()}", p) for p in _tree(settings.workspace_dir)]
+    experience = settings.filter_workspace_dir / EXPERIENCE_NAME
+    if experience.is_file():
+        items.append((FILTER_EXPERIENCE_ARC, experience))
     ids = settings.system_dir / PROCESSED_IDS_FILE
     if ids.is_file():
         items.append((IDS_ARC, ids))
@@ -109,6 +115,8 @@ def _target(settings: Settings, arc: str) -> Path | None:
         return settings.system_dir / PROCESSED_IDS_FILE
     if arc == SESSION_ARC:
         return settings.zalo_session_file
+    if arc == FILTER_EXPERIENCE_ARC:
+        return settings.filter_workspace_dir / EXPERIENCE_NAME
     if len(parts) >= 2 and parts[0] == "data":
         root = settings.data_dir
     elif len(parts) >= 2 and parts[0] == "huts":
@@ -218,8 +226,8 @@ def import_bundle(settings: Settings, zip_path: Path) -> dict[str, Any]:
         for path in _tree(root):
             if path.resolve() not in wanted:
                 path.unlink(missing_ok=True)
-    ids = settings.system_dir / PROCESSED_IDS_FILE
-    if ids.resolve() not in wanted:
-        ids.unlink(missing_ok=True)
+    for path in (settings.system_dir / PROCESSED_IDS_FILE, settings.filter_workspace_dir / EXPERIENCE_NAME):
+        if path.resolve() not in wanted:
+            path.unlink(missing_ok=True)
     bot_process.clear_standby(settings)
     return manifest
