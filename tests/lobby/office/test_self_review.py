@@ -187,3 +187,15 @@ async def test_explain_records_the_owners_mistake(make_bot, zalo, agent):
 
     await say(bot, "/evaluate main explain", from_id=OWNER)
     assert "Dùng /evaluate" in zalo.texts(GROUP)[-1]
+
+
+async def test_command_after_bot_tag_is_recognised(make_bot, zalo, agent):
+    bot = make_bot()
+    zalo.self_name = "Pylos Bot"  # trả lời tin của bot: Zalo tự chèn @tên bot vào đầu
+    bot.groups.set_allowed(GROUP, True)
+    calls = reviewer(agent, [{"example": "e", "analysis": "Hai giọng phải khác nhau."}])
+    await say(bot, '@Pylos Bot /evaluate main explain "hai giọng quá giống nhau"', from_id=OWNER)
+
+    assert "hai giọng quá giống nhau" in calls[0][1]
+    assert "Đã ghi vào experience.md (main)" in zalo.texts(GROUP)[-1]
+    assert not agent.calls  # không bị coi là tin chat
