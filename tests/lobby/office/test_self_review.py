@@ -199,3 +199,15 @@ async def test_command_after_bot_tag_is_recognised(make_bot, zalo, agent):
     assert "hai giọng quá giống nhau" in calls[0][1]
     assert "Đã ghi vào experience.md (main)" in zalo.texts(GROUP)[-1]
     assert not agent.calls  # không bị coi là tin chat
+
+
+def test_explain_reads_the_messages_around_the_quoted_one():
+    records = [{"role": "user", "name": "An", "text": f"tin {i}.", "t": i} for i in range(100)]
+    records[20] = {"role": "model", "text": "Lila: ừ đúng.\n\nNox: xem phim quá liều rồi.", "t": 20}
+    _, content = experience.build_explain_prompt("main", records, "", "hai giọng giống nhau",
+                                                 "Nox: xem phim quá liều rồi.", recent=5)
+    nearby = content.split("## Các tin quanh tin được dẫn")[1].split("## Chỉ dẫn")[0]
+    assert "tin 10." in nearby and "Lila: ừ đúng" in nearby and "tin 26." in nearby
+    assert "tin 9." not in content and "tin 27." not in content
+    assert "tin 99." in content  # vẫn có các tin gần đây
+    assert experience.around_quote(records, "không có câu này") == []

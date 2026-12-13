@@ -60,7 +60,10 @@ class SelfReviewer:
                 return "Chưa có GEMINI_API_KEY nên chưa tự đánh giá được."
             if self.bot._over_budget():
                 return "Đã hết hạn mức token hôm nay, mai thử lại nhé."
-        records = self.bot.memory.history_for_review(chat_id, self.bot.settings.evaluate_messages)
+        count = self.bot.settings.evaluate_messages
+        if explanation and quoted:  # tin được dẫn có thể cũ hơn các tin gần đây
+            count = max(count, experience.QUOTE_SEARCH)
+        records = self.bot.memory.history_for_review(chat_id, count)
         if explanation:
             job = self._explain(chat_id, target, records, explanation, quoted)
             answer = f"Đang ghi lỗi bạn chỉ ra ({target})..."
@@ -124,7 +127,8 @@ class SelfReviewer:
             if getattr(self.bot.agent, "review", None) is not None and not self.bot._over_budget():
                 workspace, rules = self._workspace_and_rules(target)
                 try:
-                    system, content = experience.build_explain_prompt(target, records, rules, explanation, quoted)
+                    system, content = experience.build_explain_prompt(
+                        target, records, rules, explanation, quoted, recent=self.bot.settings.evaluate_messages)
                     found = experience.parse_errors(await self._ask(system, content))
                     entry = found[0] if found else None
                 except Exception:  # noqa: BLE001 - lời chủ bot không được mất vì AI lỗi
