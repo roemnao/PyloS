@@ -209,7 +209,8 @@ class Bot:
         if not msg.is_group and msg.is_text and await self._maybe_link(msg):
             return
 
-        cmd = parse_command(msg.text)
+        # Trả lời tin của bot trong nhóm thì Zalo tự chèn "@Tên bot" vào đầu: bỏ đi mới nhận ra lệnh.
+        cmd = parse_command(self.filter.strip_self_mention((msg.text or "").strip()))
         if cmd is not None:
             # Chưa đặt chủ bot thì chỉ cho /id để lấy ID. Owner dùng được ở mọi chat; người khác chỉ ở chat đã được phép
             # (ở chat chưa được phép bot im lặng như thường), và mỗi lệnh tự kiểm tra vai trò.
