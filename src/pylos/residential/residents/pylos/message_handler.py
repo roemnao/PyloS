@@ -25,14 +25,15 @@ from pylos.gate.main_gate.media.document_fetch import fetch_document
 from pylos.lobby.office.agent_tools import OutgoingFile, OutgoingImage, create_image, documents, web_reader
 from pylos.lobby.office.documents import files as doc_files
 from pylos.lobby.office.documents import reader as doc_reader
-from pylos.lobby.office.self_review import experience
+from pylos.lobby.office.self_review.review_state import OFF, ReviewState
+from pylos.lobby.office.self_review.reviewer import SelfReviewer
 from pylos.lobby.office.documents.files import DocError
 from pylos.residential.residents.pylos.gemini_agent import MediaRef
 from pylos.gate.main_gate.zalo.reply_formatting import split_message, split_reply, to_plain_text
 from pylos.lobby.dispatch.clock.vietnam_time import now_ms
 from pylos.gate.main_gate.zalo import IncomingMessage, ZaloError, ZaloUnsupported, parse_updates
 from pylos.lobby.dispatch.shared.data_stores import DailyCounter, clip_words, memory_line
-from pylos.lobby.dispatch.shared.userdata_paths import WEB_SEARCH_USAGE_FILE, BOT_STATUS_FILE, CHAT_ACTIVITY_FILE, DAILY_STATS_FILE, FAILED_REPLIES_FILE, GROUP_SETTINGS_FILE, PROCESSED_IDS_FILE, TOKEN_USAGE_FILE
+from pylos.lobby.dispatch.shared.userdata_paths import EVALUATION_STATE_FILE, WEB_SEARCH_USAGE_FILE, BOT_STATUS_FILE, CHAT_ACTIVITY_FILE, DAILY_STATS_FILE, FAILED_REPLIES_FILE, GROUP_SETTINGS_FILE, PROCESSED_IDS_FILE, TOKEN_USAGE_FILE
 
 log = logging.getLogger(__name__)
 
@@ -132,7 +133,7 @@ class Bot:
         self._send_locks: dict[str, asyncio.Lock] = {}  # hai câu trả lời cùng chat không xen kẽ
         self._archive_tasks: dict[str, asyncio.Task[None]] = {}  # đang tóm tắt + cất memorydata ngày cũ của chat
         self._archive_failures: dict[str, tuple[int, float]] = {}  # chat -> (số lần tóm tắt lỗi, monotonic được thử lại)
-        self._evaluations: dict[str, asyncio.Task[None]] = {}  # /evaluate đang chạy, mỗi bot (main|filter) một lượt
+        self.reviewer = SelfReviewer(self, ReviewState(data / EVALUATION_STATE_FILE))  # /evaluate, /adapt
 
     def apply_settings(self, settings: Settings) -> None:
         """Áp cấu hình mới khi đang chạy (đổi trong trang quản lý), không cần khởi động lại."""
@@ -216,8 +217,13 @@ class Bot:
                 members = await self._members(msg.chat_id) if cmd.name in ("leader", "add", "remove", "team") and msg.is_group else {}
                 role = self._role(msg, is_owner)
                 if cmd.name == "evaluate" and role == OWNER:
-                    reply = self._start_evaluation(msg.chat_id, cmd.arg)
+                    quoted = msg.quote.text if msg.quote is not None else ""
+                    reply = self.reviewer.evaluate(msg.chat_id, cmd.raw, quoted)
+                elif cmd.name == "adapt" and role == OWNER:
+                    reply = self.reviewer.adapt(msg.chat_id, cmd.arg)
                 else:
+                    if cmd.name == "deny" and role == OWNER:
+                        self.reviewer.state.set_level(msg.chat_id, OFF, now_ms())  # chat bị chặn thì không tự đánh giá
                     reply = self.commands.handle(cmd, msg, role, members, self._self_identity()[0])
                 if reply:
                     await self._send(msg.chat_id, reply, split=False)  # trả lời lệnh (danh sách, trợ giúp) đi một khối
@@ -309,68 +315,16 @@ class Bot:
         """Chờ mọi hàng đợi và việc cất memorydata xử lý xong (dùng trong test và khi tắt)."""
         for queue in list(self._queues.values()):
             await queue.join()
-        await asyncio.gather(*self._archive_tasks.values(), *self._evaluations.values(), return_exceptions=True)
+        await asyncio.gather(*self._archive_tasks.values(), *self.reviewer.tasks.values(), return_exceptions=True)
 
     async def stop(self) -> None:
-        tasks = [*self._workers.values(), *self._archive_tasks.values(), *self._evaluations.values()]
+        tasks = [*self._workers.values(), *self._archive_tasks.values(), *self.reviewer.tasks.values()]
         for task in tasks:
             task.cancel()  # đang tóm tắt dở thì chưa ghi gì: lần chạy sau làm lại
         await asyncio.gather(*tasks, return_exceptions=True)
         self._workers.clear()
         self._archive_tasks.clear()
-        self._evaluations.clear()
-
-    # ---------- tự đánh giá (/evaluate) ----------
-
-    def _start_evaluation(self, chat_id: str, arg: str) -> str:
-        """Chạy nền (gọi AI lâu, không được chặn việc nhận tin); trả câu báo ngay cho người ra lệnh."""
-        target = arg.strip()
-        if target not in experience.TARGETS:
-            return "Dùng /evaluate main (xem lại câu trả lời) hoặc /evaluate filter (xem lại bộ lọc)."
-        if getattr(self.agent, "review", None) is None:
-            return "Chưa có GEMINI_API_KEY nên chưa tự đánh giá được."
-        if self._over_budget():
-            return "Đã hết hạn mức token hôm nay, mai thử lại nhé."
-        running = self._evaluations.get(target)
-        if running is not None and not running.done():
-            return f"Đang đánh giá {target} rồi, chờ xong đã."
-        records = self.memory.history_for_review(chat_id, self.settings.evaluate_messages)
-        if not records:
-            return "Chat này chưa có tin nào để xem lại."
-        self._evaluations[target] = asyncio.create_task(
-            self._evaluate(chat_id, target, records), name=f"evaluate-{target}")
-        return f"Đang xem lại {len(records)} tin gần nhất của chat này ({target})..."
-
-    async def _evaluate(self, chat_id: str, target: str, records: list[dict[str, Any]]) -> None:
-        try:
-            if target == "main":
-                workspace = self.settings.workspace_dir
-                docs = [text for name, text in self.prompts.workspace_docs() if name != experience.EXPERIENCE_NAME]
-                rules = "\n\n".join([self.prompts.system_text(), *docs])
-            else:
-                workspace = self.settings.filter_workspace_dir
-                docs = [text for name, text in self.instructions.docs() if name != experience.EXPERIENCE_NAME]
-                rules = "\n\n".join(docs)
-            system, content = experience.build_prompt(target, records, rules, experience.read_experience(workspace))
-            data, tokens = await self.agent.review(system, content)
-            self.usage.add(tokens)
-            self.stats.incr("tokens", tokens)
-            errors = experience.parse_errors(data)
-            added = experience.add_errors(workspace, errors) if errors else 0
-            log.info("Tự đánh giá %s ở chat %s: đọc %d tin, ghi %d lỗi mới", target, chat_id, len(records), added)
-            if added:
-                lines = "\n".join(f"{i}. {analysis}" for i, (_, analysis) in enumerate(errors, 1))
-                text = f"Đã ghi {added} lỗi mới vào experience.md ({target}):\n{lines}"
-            else:
-                text = f"Đã xem lại {len(records)} tin ({target}): không thấy lỗi mới."
-        except experience.NothingToReview as exc:
-            text = f"Chưa đánh giá được: {exc}."
-        except asyncio.CancelledError:
-            raise
-        except Exception:  # noqa: BLE001 - lỗi đánh giá không được làm sập bot
-            log.exception("Tự đánh giá %s lỗi ở chat %s", target, chat_id)
-            text = "Tự đánh giá bị lỗi, thử lại sau nhé (xem log)."
-        await self._send(chat_id, text, split=False)
+        self.reviewer.tasks.clear()
 
     # ---------- memorydata theo ngày ----------
 

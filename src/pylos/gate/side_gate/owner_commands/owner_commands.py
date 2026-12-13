@@ -13,7 +13,7 @@ from pylos.lobby.dispatch.shared.storage import (
 )
 from pylos.gate.main_gate.zalo import IncomingMessage
 
-COMMANDS = ("help", "mode", "model", "allow", "deny", "status", "reset", "id", "leader", "add", "remove", "team", "vaitro", "role", "evaluate")
+COMMANDS = ("help", "mode", "model", "allow", "deny", "status", "reset", "id", "leader", "add", "remove", "team", "vaitro", "role", "evaluate", "adapt")
 
 HELP_LINES: tuple[tuple[str, str, str], ...] = (
     (BASIC, "/help", "danh sách lệnh bạn dùng được"),
@@ -33,6 +33,8 @@ HELP_LINES: tuple[tuple[str, str, str], ...] = (
     (OWNER, "/status", "xem trạng thái"),
     (OWNER, "/reset", "xóa lịch sử hội thoại của nhóm này"),
     (OWNER, "/evaluate main | filter", "bot tự xem lại các tin gần đây, ghi lỗi vào experience.md"),
+    (OWNER, '/evaluate main explain "lỗi"', "tự chỉ ra lỗi để bot ghi lại (filter cũng vậy)"),
+    (OWNER, "/adapt high | medium | low | none", "tự đánh giá ngầm mỗi 3 giờ / 12 giờ / 24 giờ / tắt"),
 )
 NEED_ROLE = "Lệnh này cần quyền {needed} (bạn đang là {role})."
 
@@ -45,7 +47,8 @@ def help_text(role: str) -> str:
 @dataclass(frozen=True)
 class ParsedCommand:
     name: str
-    arg: str
+    arg: str  # đã hạ chữ thường
+    raw: str = ""  # nguyên văn (lời giải thích của /evaluate ... explain)
 
 
 def parse_command(text: str | None) -> ParsedCommand | None:
@@ -58,7 +61,7 @@ def parse_command(text: str | None) -> ParsedCommand | None:
     name = head.split("@", 1)[0].lower()
     if name not in COMMANDS:
         return None
-    return ParsedCommand(name, rest.strip().lower())
+    return ParsedCommand(name, rest.strip().lower(), rest.strip())
 
 
 def describe_mode(mode: str, triggers: tuple[str, ...]) -> str:

@@ -404,6 +404,19 @@ class MemoryDataStore:
                 break
         return records[-n:]
 
+    def since(self, chat_id: str, after_ms: int) -> list[dict[str, Any]]:
+        """Mọi tin mới hơn `after_ms`, kể cả trong lost_memory/ (không gồm dòng tóm tắt)."""
+        lost = self.lost_dir(chat_id)
+        dated = sorted((day, p) for p in lost.iterdir() if (day := memorydata_day(p.name)) is not None) \
+            if lost.is_dir() else []
+        found: list[dict[str, Any]] = []
+        for path in [*self._files_newest_first(chat_id), *(p for _, p in reversed(dated))]:
+            records = [r for r in JsonLinesFile(path).read_all() if r.get("role") != SUMMARY_ROLE]
+            found = [r for r in records if int(r.get("t") or 0) > after_ms] + found
+            if records and int(records[0].get("t") or 0) <= after_ms:
+                break  # các file cũ hơn đều đã đọc
+        return found
+
     @staticmethod
     def _head(path: Path) -> dict[str, Any] | None:
         """Dòng tóm tắt ở đầu file, nếu có."""

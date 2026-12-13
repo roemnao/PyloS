@@ -134,6 +134,9 @@ async def _run(settings: Settings) -> int:
     flag.unlink(missing_ok=True)  # cờ cũ còn sót lại không được làm bot tắt ngay khi vừa bật
     stopping = False
 
+    # /adapt: tự đánh giá ngầm theo lịch của từng chat
+    background.append(asyncio.create_task(bot.reviewer.run_schedule(background_stop), name="self-review"))
+
     try:
         if settings.receive_mode == "webhook":
             import uvicorn
