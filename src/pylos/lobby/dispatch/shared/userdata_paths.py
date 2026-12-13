@@ -64,6 +64,7 @@ GROUP_SETTINGS_FILE = "group_settings.txt"    # nhóm nào được phép, chế
 CHAT_ACTIVITY_FILE = "chat_activity.txt"      # lần nhắn cuối của từng cuộc trò chuyện (để nhận ra nhóm)
 DAILY_STATS_FILE = "daily_stats.txt"          # số tin nhận/trả lời/lỗi/token theo ngày (trang Tổng quan)
 TOKEN_USAGE_FILE = "token_usage.txt"          # token Gemini đã dùng mỗi ngày (hạn mức ngày)
+EVALUATION_STATE_FILE = "evaluation_state.txt"  # mức /adapt và đã đọc tới đâu của từng chat
 WEB_SEARCH_USAGE_FILE = "web_search_usage.txt"  # số lượt tim_web (tìm Google qua Gemini) trong ngày
 IMAGE_USAGE_FILE = "image_usage.txt"            # số ảnh bot đã tạo (tao_anh) trong ngày, hạn mức riêng
 DOC_USAGE_FILE = "doc_usage.txt"                # số lần bot tạo / sửa tài liệu trong ngày, hạn mức riêng

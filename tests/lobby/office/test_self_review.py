@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from conftest import GROUP, OWNER, event
+from pylos.lobby.dispatch.clock.vietnam_time import now_ms
 from pylos.lobby.office.self_review import experience
 from pylos.residential.residents.filter.instructions import FilterInstructions
 from pylos.residential.residents.pylos import PromptBuilder
@@ -100,3 +101,89 @@ def test_history_for_review_reads_lost_memory(make_bot):
     (lost / "memorydata_01-01-2026.txt").write_text('{"role": "user", "text": "hôm trước"}\n', encoding="utf-8")
     bot.memory.add_model(GROUP, "hôm nay")
     assert [r["text"] for r in bot.memory.history_for_review(GROUP, 5)] == ["hôm trước", "hôm nay"]
+
+
+HOUR = 3_600_000
+
+
+async def test_adapt_runs_silently_on_schedule_and_reads_only_new_messages(make_bot, zalo, agent):
+    bot = make_bot()
+    calls = reviewer(agent, [{"example": "e", "analysis": "a"}])
+    bot.groups.set_allowed(GROUP, True)
+    await say(bot, "/bot tin trước khi bật")
+    await say(bot, "/adapt high", from_id=OWNER)
+    assert "mỗi 3 giờ" in zalo.texts(GROUP)[-1]
+    started = now_ms()
+
+    await say(bot, "/bot tin mới một")
+    sent = len(zalo.sent)
+    await bot.reviewer.run_due(started + 2 * HOUR)
+    assert not calls  # chưa tới hạn
+    await bot.reviewer.run_due(started + 3 * HOUR)
+    assert len(calls) == 1  # main; bộ lọc AI chưa quyết định tin nào nên không hỏi
+    assert "tin mới một" in calls[0][1] and "tin trước khi bật" not in calls[0][1]
+    assert len(zalo.sent) == sent  # không nhắn Zalo
+    assert (bot.settings.workspace_dir / "experience.md").is_file()
+
+    await say(bot, "/bot tin mới hai")
+    await bot.reviewer.run_due(started + 6 * HOUR)
+    assert "tin mới hai" in calls[1][1] and "tin mới một" not in calls[1][1]
+
+
+async def test_manual_evaluate_moves_the_read_mark_and_none_turns_off(make_bot, zalo, agent):
+    bot = make_bot()
+    calls = reviewer(agent, [])
+    bot.groups.set_allowed(GROUP, True)
+    await say(bot, "/adapt low", from_id=OWNER)
+    started = now_ms()
+    await say(bot, "/bot đã xem bằng tay")
+    await say(bot, "/evaluate main", from_id=OWNER)
+    await bot.reviewer.run_due(started + 23 * HOUR)
+    assert len(calls) == 1
+    await bot.reviewer.run_due(started + 24 * HOUR)
+    assert len(calls) == 1  # không có tin mới sau lần /evaluate
+
+    await say(bot, "/adapt none", from_id=OWNER)
+    await say(bot, "/bot sau khi tắt")
+    await bot.reviewer.run_due(started + 999 * 24 * HOUR)
+    assert len(calls) == 1
+    await say(bot, "/adapt high")
+    assert "cần quyền owner" in zalo.texts(GROUP)[-1]
+
+
+async def test_adapt_reads_every_new_message_in_batches_and_waits_for_budget(make_bot, agent, monkeypatch):
+    bot = make_bot()
+    calls = reviewer(agent, [])
+    monkeypatch.setattr(experience, "MAX_TRANSCRIPT_CHARS", 200)
+    bot.reviewer.state.set_level(GROUP, "medium", 1)
+    for i in range(6):
+        bot.memory.add_model(GROUP, f"câu trả lời số {i} " + "x" * 60)
+
+    monkeypatch.setattr(bot, "_over_budget", lambda: True)
+    await bot.reviewer.run_due(now_ms())
+    assert not calls
+    monkeypatch.setattr(bot, "_over_budget", lambda: False)
+    await bot.reviewer.run_due(now_ms())
+    seen = "".join(content for _, content in calls)
+    assert len(calls) > 1 and all(f"câu trả lời số {i}" in seen for i in range(6))
+
+
+async def test_explain_records_the_owners_mistake(make_bot, zalo, agent):
+    bot = make_bot()
+    bot.groups.set_allowed(GROUP, True)
+    calls = reviewer(agent, [{"example": "Bot nói dài", "analysis": "Trả lời ngắn hơn."}])
+    await say(bot, '/evaluate main explain "Trả Lời quá DÀI"', from_id=OWNER)
+    assert "Trả Lời quá DÀI" in calls[0][1]  # giữ nguyên hoa thường
+    assert "Trả lời ngắn hơn." in (bot.settings.workspace_dir / "experience.md").read_text(encoding="utf-8")
+    assert "Đã ghi vào experience.md (main)" in zalo.texts(GROUP)[-1]
+
+    async def broken(*_: Any, **__: Any):
+        raise RuntimeError("AI hỏng")
+
+    agent.review = broken
+    await say(bot, "/evaluate filter explain “Đừng chen vào chuyện người khác”", from_id=OWNER)
+    saved = (bot.settings.filter_workspace_dir / "experience.md").read_text(encoding="utf-8")
+    assert "- Phân tích: Đừng chen vào chuyện người khác\n" in saved  # AI lỗi vẫn ghi nguyên lời
+
+    await say(bot, "/evaluate main explain", from_id=OWNER)
+    assert "Dùng /evaluate" in zalo.texts(GROUP)[-1]
