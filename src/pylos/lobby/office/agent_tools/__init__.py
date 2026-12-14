@@ -46,6 +46,8 @@ class ToolContext:
     is_group: bool = False
     chat_name: str = ""
     message_id: str | None = None
+    # Chữ của tin đang trả lời (kèm tin nó quote, trừ câu của bot). None: không kiểm được (tin thoại, ảnh).
+    message_text: str | None = None
     mentions: tuple[str, ...] = ()  # ID những người được @tag thật trong tin
     members: dict[str, str] = field(default_factory=dict)  # {uid: tên} thành viên nhóm
     self_id: str = ""  # ID acc bot (không tự giao lịch cho mình)
