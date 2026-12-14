@@ -22,12 +22,14 @@ from pylos.lobby.dispatch.shared.storage import MODE_ALL, MODEL_FIXED, ActiveMod
 from pylos.gate.main_gate.media.media_fetch import Limits, MediaError, MediaFile, fetch_attachment
 from pylos.gate.main_gate.media.media_store import MediaStore
 from pylos.gate.main_gate.media.document_fetch import fetch_document
-from pylos.lobby.office.agent_tools import OutgoingFile, OutgoingImage, create_image, documents, web_reader
+from pylos.lobby.office.agent_tools import OutgoingFile, OutgoingImage, create_image, documents, glossary_terms, web_reader
+from pylos.lobby.dispatch.shared.long_term_memory import LongTermMemory
 from pylos.lobby.office.documents import files as doc_files
 from pylos.lobby.office.documents import reader as doc_reader
 from pylos.lobby.office.self_review.review_state import OFF, ReviewState
 from pylos.lobby.office.self_review.reviewer import SelfReviewer
 from pylos.lobby.office.documents.files import DocError
+from pylos.lobby.office.model_calls.call_trace import CallTrace, trace_chat, trace_message
 from pylos.residential.residents.pylos.gemini_agent import MediaRef
 from pylos.gate.main_gate.zalo.reply_formatting import split_message, split_reply, to_plain_text
 from pylos.lobby.dispatch.clock.vietnam_time import now_ms
@@ -104,9 +106,13 @@ class Bot:
         self.stats = StatsStore(data / DAILY_STATS_FILE)
         self.activity = ActivityStore(data / CHAT_ACTIVITY_FILE)
         self.memory = MemoryDataStore(settings.huts_dir, keep=settings.memorydata_keep)
+        if hasattr(agent, "tracer"):
+            agent.tracer = CallTrace(lambda: self.settings)
         self.instructions = FilterInstructions(settings.filter_workspace_dir)
         self.filter = MessageFilter(settings, agent, self._self_identity, self.instructions.text,
                                     self.instructions.shift_guide)
+        self.filter.long_memory = self.long_memory = LongTermMemory(settings.huts_dir)
+        glossary_terms.configure(settings)
         self.active_models = ActiveModelStore(settings.huts_dir)
         self.commands = CommandHandler(
             self.groups, self.history, self.usage, settings.bot_triggers, settings.daily_token_budget,
@@ -149,6 +155,7 @@ class Bot:
         web_reader.configure(settings)
         create_image.configure(settings)
         documents.configure(settings)
+        glossary_terms.configure(settings)
         self.media_limiter.per_minute = settings.user_media_per_hour
         self.chat_limiter.per_minute = settings.chat_rate_per_min
         if settings.allowed_chat_ids:
@@ -302,6 +309,7 @@ class Bot:
 
     async def _worker(self, chat_id: str, queue: asyncio.Queue[Job]) -> None:
         """Xử lý tuần tự các tin của một chat để câu trả lời không lẫn nhau."""
+        trace_chat(chat_id)  # task này (và việc nền nó tạo) chỉ làm cho chat này
         while True:
             job = await queue.get()
             try:
@@ -348,6 +356,7 @@ class Bot:
         self._archive_tasks[chat_id] = asyncio.create_task(self._archive_memory(chat_id), name=f"memory-{chat_id}")
 
     async def _archive_memory(self, chat_id: str) -> None:
+        trace_message()  # việc nền, không thuộc tin nào
         try:
             plan = self.memory.archive_plan(chat_id)
             if plan is None:
@@ -384,6 +393,7 @@ class Bot:
 
     async def _process(self, job: Job) -> None:
         msg = job.msg
+        trace_message(msg.message_id or str(msg.date_ms or ""), f"{msg.from_name}: {msg.text or '[' + msg.kind + ']'}")
         decision = await self._decide(msg)
         bare_call = decision.passed and not decision.prompt
         # Đọc trước khi ghi tin mới: ngữ cảnh là các tin TRƯỚC tin đang xét.
@@ -675,8 +685,11 @@ class Bot:
             teams=({k: list(t["members"]) for k, t in self.groups.get(msg.chat_id).teams.items()} if msg.is_group else {}),
         )
         team_names = [t["name"] for t in self.groups.get(msg.chat_id).teams.values()] if msg.is_group else []
+        long_term = []
+        if decision is not None and decision.memory and self.settings.long_term_memory:
+            long_term = self.long_memory.read(msg.chat_id, decision.memory, self.settings.long_term_memory_chars)
         system = self.prompts.build(is_group=msg.is_group, tool_names=self.tool_names, members=list(members.values()),
-                                    sender_role=role, team_names=team_names)
+                                    sender_role=role, team_names=team_names, long_term=long_term)
 
         was_over = self._over_budget()
         overrides = self._model_for(msg, decision) if decision is not None else {}

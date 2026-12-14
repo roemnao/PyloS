@@ -35,10 +35,11 @@ from pylos.management.owner.admin_web import google_login
 from pylos.management.owner.admin_web.google_login import TTL_SECONDS, PendingLogins
 from pylos.management.owner.admin_web.admin_sessions import AdminDevices, AdminSessions
 from pylos.management.owner.admin_web import settings_file
-from pylos.lobby.office.model_calls import ModelCalls, settings_lookup
+from pylos.lobby.office.model_calls import ModelCalls, call_trace, settings_lookup
 from pylos.residential.residents.pylos import EchoAgent, GeminiAgent, PromptBuilder, ToolContext, Turn, discover
 from pylos.lobby.dispatch.shared.config import ConfigError, Settings
 from pylos.lobby.dispatch.shared.storage import MODEL_FLEXIBLE, MODEL_MODES, MODES, ActiveModelStore, ActivityStore, FailedStore, GroupStore, HistoryStore, MemoryDataStore, StatsStore, UsageStore, atomic_write_text
+from pylos.lobby.dispatch.shared.data_stores import safe_name
 from pylos.gate.main_gate.zalo.reply_formatting import split_message
 from pylos.lobby.dispatch.clock.vietnam_time import now_ms, now_vn
 from pylos.gate.main_gate.zalo import ZaloClient, ZaloError
@@ -548,6 +549,69 @@ def create_app(ctx: AdminContext, port: int) -> FastAPI:
             for r in records
         ]}
 
+    # ---------- lời gửi cho Gemini (trace) ----------
+
+    def _trace_hut(chat_id: str) -> Path:
+        settings = ctx.settings()
+        if not settings.admin_show_history:
+            raise HTTPException(403, "Trang Phiên Gemini đang tắt (ADMIN_SHOW_HISTORY=false).")
+        name = safe_name(chat_id)
+        hut = settings.huts_dir / name
+        if name != chat_id or not hut.is_dir():  # chỉ đọc túp lều có thật
+            raise HTTPException(404, "Không có cuộc trò chuyện này")
+        return hut
+
+    def _private_name(seen: dict[str, Any]) -> str:
+        """Chat riêng: tên người nhắn; nhóm thì tên lưu lại là người nhắn cuối, không phải tên nhóm."""
+        return "" if str(seen.get("type", "")).upper() == "GROUP" else str(seen.get("last_name") or "")
+
+    @app.get("/api/trace")
+    def trace_chats() -> dict[str, Any]:
+        """Các cuộc trò chuyện có trace, kèm tên nhóm nếu biết."""
+        settings = ctx.settings()
+        if not settings.admin_show_history:
+            raise HTTPException(403, "Trang Phiên Gemini đang tắt (ADMIN_SHOW_HISTORY=false).")
+        groups = GroupStore(settings.data_dir / GROUP_SETTINGS_FILE, settings.allowed_chat_ids)
+        activity = ActivityStore(settings.data_dir / CHAT_ACTIVITY_FILE).all()
+        chats = []
+        if settings.huts_dir.is_dir():
+            for hut in settings.huts_dir.iterdir():
+                days = call_trace.trace_days_of(hut) if hut.is_dir() else []
+                if days:
+                    label = groups.get(hut.name).label or _private_name(activity.get(hut.name) or {})
+                    newest = (hut / call_trace.trace_name(call_trace.trace_day(f"gemini_trace_{days[0]}.jsonl"))).stat()
+                    chats.append({"chat_id": hut.name, "label": label, "days": days, "last": newest.st_mtime})
+        chats.sort(key=lambda c: c["last"], reverse=True)
+        return {"enabled": settings.gemini_trace, "chats": chats}
+
+    @app.get("/api/trace/{chat_id}")
+    def trace_list(chat_id: str, date: str = "", n: int = 200) -> dict[str, Any]:
+        hut = _trace_hut(chat_id)
+        days = call_trace.trace_days_of(hut)
+        day = date if date in days else (days[0] if days else "")
+        entries = call_trace.read_day(hut, day) if day else []
+        first = max(0, len(entries) - max(1, min(n, 1000)))
+
+        def last_text(parts: list[dict[str, Any]]) -> str:
+            text = " ".join(str(p.get("text") or (p.get("call") and f"gọi {p['call']}") or "") for p in parts)
+            return text.strip()[:160]
+
+        return {"chat_id": chat_id, "date": day, "days": days, "total": len(entries), "calls": [
+            {"id": i, **{k: e.get(k) for k in ("t", "kind", "model", "thinking", "ms", "tokens", "input_tokens",
+                                               "msg_id", "message", "error")},
+             "output": last_text(e.get("output") or [])}
+            for i, e in enumerate(entries[first:], first)
+        ]}
+
+    @app.get("/api/trace/{chat_id}/{day}/{index}")
+    def trace_detail(chat_id: str, day: str, index: int) -> dict[str, Any]:
+        hut = _trace_hut(chat_id)
+        entries = call_trace.read_day(hut, day)
+        if not 0 <= index < len(entries):
+            raise HTTPException(404, "Không có lần gọi này")
+        entry = entries[index]
+        return {**entry, "system": call_trace.read_system(hut, str(entry.get("system_sha") or ""))}
+
     # ---------- chỉ dẫn (workspace .md) ----------
 
     def _workspace_files(settings: Settings) -> dict[str, Path]:
@@ -613,6 +677,10 @@ def create_app(ctx: AdminContext, port: int) -> FastAPI:
             "GEMINI_MODEL": settings.gemini_model, "BOT_TRIGGERS": ",".join(settings.bot_triggers),
             "RECEIVE_MODE": settings.receive_mode, "LOG_LEVEL": settings.log_level,
             "ADMIN_SHOW_HISTORY": "true" if settings.admin_show_history else "false",
+            "GEMINI_TRACE": "true" if settings.gemini_trace else "false",
+            "TRACE_DAYS": str(settings.trace_days),
+            "LONG_TERM_MEMORY": "true" if settings.long_term_memory else "false",
+            "LONG_TERM_MEMORY_CHARS": str(settings.long_term_memory_chars),
             "ALLOW_ALL_CHATS": "true" if settings.allow_all_chats else "false",
             "SCHEDULE_OWNER_ONLY": "true",
             "BOT_NAMES": ",".join(settings.bot_names),

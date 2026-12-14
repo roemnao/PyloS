@@ -54,6 +54,7 @@ class FakeAgent:
     filter_reply = False
     filter_error: Exception | None = None
     filter_profile = ""  # loại việc bộ lọc trả về (routine | reflective | coding)
+    filter_memory: list[str] | None = None  # file trí nhớ bộ lọc chọn
 
     # Tóm tắt memorydata ngày cũ giả: ghi lại đầu vào, trả summary_text (hoặc ném summary_error).
     summary_text = "tóm tắt giả"
@@ -71,6 +72,8 @@ class FakeAgent:
         if self.filter_error is not None:
             raise self.filter_error
         data: dict[str, Any] = {"reply": self.filter_reply, "reason": "giả lập"}
+        if self.filter_memory is not None:
+            data["memory"] = self.filter_memory
         if self.filter_profile:
             data["profile"] = self.filter_profile
         return data, 5

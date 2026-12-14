@@ -7,6 +7,7 @@ import logging
 from typing import Any
 
 from pylos.lobby.dispatch.clock.vietnam_time import now_ms
+from pylos.lobby.office.model_calls.call_trace import trace_chat, trace_message
 
 from . import experience
 from .review_state import INTERVALS_MS, LEVELS, OFF, ReviewState
@@ -99,6 +100,8 @@ class SelfReviewer:
         return errors, experience.add_errors(workspace, errors) if errors else 0
 
     async def _manual(self, chat_id: str, target: str, records: list[dict[str, Any]]) -> None:
+        trace_chat(chat_id)
+        trace_message()
         try:
             async with self._locks[target]:
                 errors, added = await self._review(target, records)
@@ -122,6 +125,8 @@ class SelfReviewer:
     async def _explain(self, chat_id: str, target: str, records: list[dict[str, Any]], explanation: str,
                        quoted: str) -> None:
         """Lỗi do chủ bot chỉ ra: nhờ model tìm ví dụ và viết gọn; không được thì ghi nguyên lời giải thích."""
+        trace_chat(chat_id)
+        trace_message()
         try:
             entry = None
             if getattr(self.bot.agent, "review", None) is not None and not self.bot._over_budget():
@@ -174,6 +179,8 @@ class SelfReviewer:
 
     async def _auto(self, chat_id: str, target: str) -> bool:
         """Đọc mọi tin mới từ lần đọc trước, chia lô cho vừa một lần hỏi. False: dừng vì hết hạn mức token."""
+        trace_chat(chat_id)
+        trace_message()
         async with self._locks[target]:
             records = self.bot.memory.since(chat_id, self.state.read_until(chat_id, target))
             read = added = 0

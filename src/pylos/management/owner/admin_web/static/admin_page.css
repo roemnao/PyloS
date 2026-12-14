@@ -179,6 +179,18 @@ label.field > small { display: block; color: var(--muted); margin-top: .2rem; }
 .bubble.blocked { border: 1px dashed var(--muted); opacity: .7; }
 .bubble .pill { display: table; margin-top: .35rem; white-space: normal; }
 
+/* phiên Gemini */
+.trace-msg { margin: 0 0 .5rem; font-weight: 600; word-break: break-word; }
+.trace-call { border-top: 1px solid var(--border); padding: .35rem 0; }
+.trace-call > summary, .trace-box > summary, .trace-section > summary { cursor: pointer; }
+.trace-call > summary > * { margin-right: .5rem; }
+.trace-out { display: block; font-size: .85rem; word-break: break-word; }
+.trace-body { padding: .5rem 0 0 .75rem; }
+.trace-box { margin-bottom: .5rem; }
+.trace-box > .btn { margin: .35rem 0; }
+.trace-box > .bubble { max-width: 100%; margin-bottom: .35rem; }
+.trace-body pre { background: var(--field); padding: .5rem .75rem; margin: .35rem 0; font-family: var(--mono); font-size: .8rem; max-height: 50vh; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+
 /* log */
 .log {
   background: var(--field);
