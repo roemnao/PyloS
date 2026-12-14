@@ -6,7 +6,9 @@ Your job: decide whether the NEW MESSAGE is asking the assistant something, aski
 Return "reply": true when:
 - the message speaks to the assistant (calls it by name, addresses it, gives it an order);
 - the message is a follow-up question or request right after the assistant answered that same person;
-- the message quotes the assistant to ask about, act on, or correct what the assistant said.
+- the message quotes the assistant to ask about, act on, or correct what the assistant said;
+- someone who was just talking with the assistant now explains something to it ("để t kể m nghe...", what a word means).
+  Telling me is talking to me, even without a question: I need it to remember the word.
 
 Return "reply": false when:
 - people are talking to each other, asking each other, chatting, greeting, exclaiming, agreeing or thanking;

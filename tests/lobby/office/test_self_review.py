@@ -211,3 +211,14 @@ def test_explain_reads_the_messages_around_the_quoted_one():
     assert "tin 9." not in content and "tin 27." not in content
     assert "tin 99." in content  # vẫn có các tin gần đây
     assert experience.around_quote(records, "không có câu này") == []
+
+
+def test_filter_prompts_cover_missed_replies_as_well_as_intrusions():
+    records = [{"role": "user", "name": "Thanh", "text": "để t kể m nghe", "t": 1,
+                "filter": {"passed": False, "stage": "ai", "reason": "kể chuyện"}}]
+    explain, _ = experience.build_explain_prompt("filter", records, "", "sao không trả lời")
+    review, _ = experience.build_prompt("filter", records, "", "")
+    for system in (explain, review):
+        assert "Đáng lẽ phải trả lời:" in system and "Đáng lẽ phải im:" in system
+    assert "đừng mặc định là trợ lý đã trả lời thừa" in explain
+    assert "Đáng lẽ" not in experience.build_explain_prompt("main", records, "", "x")[0]
