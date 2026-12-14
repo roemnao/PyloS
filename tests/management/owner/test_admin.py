@@ -528,6 +528,18 @@ def test_under_systemd_reads_invocation_id(monkeypatch):
     assert not bot_process.under_systemd()
 
 
+def test_long_term_memory_api_returns_md_files_of_that_chat(client, env_path, tmp_path):
+    from pylos.lobby.dispatch.shared.long_term_memory import LongTermMemory
+
+    LongTermMemory(tmp_path / "huts").append_term("g1", "coin", [], "điểm nội bộ", "An")
+    files = client.get("/api/long_term_memory/g1", headers=AUTH).json()["files"]
+    assert [f["name"] for f in files] == ["glossary.md"] and "điểm nội bộ" in files[0]["text"]
+    assert client.get("/api/long_term_memory/g2", headers=AUTH).json()["files"] == []
+
+    env_path.write_text(ENV_TEXT + "ADMIN_SHOW_HISTORY=false\n", encoding="utf-8")
+    assert client.get("/api/long_term_memory/g1", headers=AUTH).status_code == 403
+
+
 def test_trace_api_lists_calls_checks_chat_and_respects_history_switch(client, env_path, tmp_path):
     from pylos.lobby.office.model_calls.call_trace import CallTrace, trace_chat, trace_message
     from pylos.lobby.dispatch.shared.config import Settings

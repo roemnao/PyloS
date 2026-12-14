@@ -179,6 +179,10 @@ label.field > small { display: block; color: var(--muted); margin-top: .2rem; }
 .bubble.blocked { border: 1px dashed var(--muted); opacity: .7; }
 .bubble .pill { display: table; margin-top: .35rem; white-space: normal; }
 
+/* trí nhớ dài hạn (trang Hội thoại) */
+.memory-file > summary { cursor: pointer; font-weight: 600; }
+.memory-file pre { background: var(--field); padding: .5rem .75rem; margin: .35rem 0; font-family: var(--mono); font-size: .85rem; white-space: pre-wrap; word-break: break-word; }
+
 /* phiên Gemini */
 .trace-msg { margin: 0 0 .5rem; font-weight: 600; word-break: break-word; }
 .trace-call { border-top: 1px solid var(--border); padding: .35rem 0; }

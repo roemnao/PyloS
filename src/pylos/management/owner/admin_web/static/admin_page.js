@@ -710,12 +710,14 @@ async function renderHistory(main) {
   const VIEWS = {
     session: { api: "history", note: "Session: lịch sử bot dùng làm ngữ cảnh, chỉ gồm tin đã qua bộ lọc và câu trả lời của bot." },
     memory: { api: "memorydata", note: "Memorydata: mọi tin hôm nay của cuộc trò chuyện (huts/<chat>/memorydata_<ngày>.txt), kèm kết quả bộ lọc; tin bị chặn có viền đứt. Các ngày trước chỉ còn bản tóm tắt ở đầu, file cũ nằm trong lost_memory." },
+    longterm: { api: "long_term_memory", note: "Trí nhớ dài hạn: các file .md trong huts/<chat>/long_term_memory/ (ví dụ glossary.md). Bot chỉ ghi thêm; mục ghi sau thay cho mục cũ cùng từ." },
   };
   state.historyView = state.historyView || "session";
   const note = h("p", { class: "muted small" });
   const viewSelect = h("select", { "aria-label": "Chọn loại dữ liệu", onchange: (e) => { state.historyView = e.target.value; load(true); } },
     h("option", { value: "session", text: "Session", selected: state.historyView === "session" }),
-    h("option", { value: "memory", text: "Memorydata (tất cả tin)", selected: state.historyView === "memory" }));
+    h("option", { value: "memory", text: "Memorydata (tất cả tin)", selected: state.historyView === "memory" }),
+    h("option", { value: "longterm", text: "Trí nhớ dài hạn (.md)", selected: state.historyView === "longterm" }));
 
   function filterTag(f) {
     if (!f) return null;
@@ -728,6 +730,7 @@ async function renderHistory(main) {
     const view = VIEWS[state.historyView] || VIEWS.session;
     note.textContent = view.note + " Tự cập nhật mỗi 5 giây.";
     const data = await api(`/api/${view.api}/${encodeURIComponent(state.historyChat)}?n=200`);
+    if (data.files) return showFiles(data.files, force);
     const key = `${state.historyView}:${data.messages.length}:${data.messages.length ? data.messages[data.messages.length - 1].t : 0}`;
     if (!force && key === lastKey) return;
     lastKey = key;
@@ -740,6 +743,19 @@ async function renderHistory(main) {
         m.type === "other" ? "[ảnh/sticker/tệp]" : m.text,
         filterTag(m.filter))) : [h("p", { class: "empty", text: "Chưa có tin nào." })]));
     if (force || nearBottom) chat.scrollTop = chat.scrollHeight;
+  }
+
+  // Trí nhớ dài hạn: mỗi file .md một khung, nguyên văn (textContent, không diễn giải markdown).
+  function showFiles(files, force) {
+    const key = `longterm:${state.historyChat}:${files.map((f) => `${f.name}@${f.t}`).join()}`;
+    if (!force && key === lastKey) return;
+    lastKey = key;
+    chat.replaceChildren(...(files.length ? files.map((f) =>
+      h("details", { class: "memory-file", open: true },
+        h("summary", { text: `${f.name} · sửa ${timeText(f.t)}` }),
+        h("pre", { text: f.text })))
+      : [h("p", { class: "empty", text: "Cuộc trò chuyện này chưa có file trí nhớ nào. Bot tạo glossary.md khi được giải thích một từ." })]));
+    chat.scrollTop = 0;
   }
 
   fill(main, 
