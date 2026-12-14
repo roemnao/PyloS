@@ -150,7 +150,7 @@ Mở http://127.0.0.1:8081. Có hai cách vào:
 |---|---|
 | Tổng quan | Bật / tắt / khởi động lại bot, xem trạng thái, tin và token hôm nay, biểu đồ 14 ngày, cảnh báo |
 | Nhóm | Đặt tên gợi nhớ, cho phép / chặn, đổi chế độ `all` / `default`, xóa lịch sử; có hiệu lực ngay, không cần khởi động lại |
-| Hội thoại | Đọc lịch sử bot dùng làm ngữ cảnh (tắt được bằng `ADMIN_SHOW_HISTORY=false`) |
+| Hội thoại | Đọc lịch sử bot dùng làm ngữ cảnh, memorydata và các file trí nhớ dài hạn `.md` của từng chat (tắt được bằng `ADMIN_SHOW_HISTORY=false`) |
 | Phiên Gemini | Xem nguyên văn server gửi gì cho Gemini và Gemini trả gì (bộ lọc, Pylos, tóm tắt...). Giữ `TRACE_DAYS` ngày, tắt ghi bằng `GEMINI_TRACE=false` |
 | Chỉ dẫn | Sửa `SYSTEM.md` (quy tắc chung, ở `gate/fence`) và `MEMORY.md`; các file khác trong workspace (như `SOUL.md`) sửa trực tiếp, bot tự nạp lại. Tự sao lưu vào `src/pylos/residential/residents/pylos/workspace/.backup/` |
 | Chat thử | Nói chuyện với trợ lý mà không qua Zalo (token vẫn được tính) |

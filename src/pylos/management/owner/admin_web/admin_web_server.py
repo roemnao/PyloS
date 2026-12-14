@@ -40,6 +40,7 @@ from pylos.residential.residents.pylos import EchoAgent, GeminiAgent, PromptBuil
 from pylos.lobby.dispatch.shared.config import ConfigError, Settings
 from pylos.lobby.dispatch.shared.storage import MODEL_FLEXIBLE, MODEL_MODES, MODES, ActiveModelStore, ActivityStore, FailedStore, GroupStore, HistoryStore, MemoryDataStore, StatsStore, UsageStore, atomic_write_text
 from pylos.lobby.dispatch.shared.data_stores import safe_name
+from pylos.lobby.dispatch.shared.long_term_memory import LongTermMemory
 from pylos.gate.main_gate.zalo.reply_formatting import split_message
 from pylos.lobby.dispatch.clock.vietnam_time import now_ms, now_vn
 from pylos.gate.main_gate.zalo import ZaloClient, ZaloError
@@ -548,6 +549,22 @@ def create_app(ctx: AdminContext, port: int) -> FastAPI:
              "type": r.get("type", "text"), "filter": r.get("filter")}
             for r in records
         ]}
+
+    @app.get("/api/long_term_memory/{chat_id}")
+    def long_term_memory(chat_id: str) -> dict[str, Any]:
+        """Các file trí nhớ .md của một cuộc trò chuyện (chỉ xem), nguyên văn như trên đĩa."""
+        settings = ctx.settings()
+        if not settings.admin_show_history:
+            raise HTTPException(403, "Trang Hội thoại đang tắt (ADMIN_SHOW_HISTORY=false).")
+        folder = LongTermMemory(settings.huts_dir).folder(chat_id)
+        files = []
+        for path in sorted(folder.glob("*.md")) if safe_name(chat_id) == chat_id else []:
+            try:
+                files.append({"name": path.name, "text": path.read_text(encoding="utf-8", errors="replace"),
+                              "t": int(path.stat().st_mtime * 1000)})
+            except OSError as exc:
+                log.warning("Không đọc được file trí nhớ %s: %s", path, exc)
+        return {"chat_id": chat_id, "files": files}
 
     # ---------- lời gửi cho Gemini (trace) ----------
 
