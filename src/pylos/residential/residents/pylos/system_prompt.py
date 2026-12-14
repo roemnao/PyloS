@@ -137,8 +137,9 @@ class PromptBuilder:
             )
         if "ghi_khai_niem" in tool_names:
             parts[-1] += (
-                "\n- Từ riêng của nhóm có thể đã được ghi ở phần Trí nhớ dài hạn. Người dùng giải thích một từ mới hoặc "
-                "đính chính nghĩa thì gọi ghi_khai_niem rồi báo ngắn là đã nhớ."
+                "\n- Từ riêng của nhóm có thể đã được ghi ở phần Trí nhớ dài hạn. Tin bạn đang trả lời giải thích một từ mới "
+                "hoặc đính chính nghĩa (kể cả kiểu kể chuyện) thì TỰ gọi ghi_khai_niem ngay rồi báo ngắn là đã nhớ, không "
+                "đợi được nhờ. Không ghi lại từ lời giải thích ở các tin cũ."
             )
         memory = self._memory.read()
         if memory:

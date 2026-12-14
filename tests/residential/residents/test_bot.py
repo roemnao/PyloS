@@ -764,3 +764,27 @@ async def test_bot_reads_glossary_chosen_by_filter_and_tool_writes_it(make_bot, 
     await bot.drain()
     system = agent.calls[-1][0]
     assert "## Trí nhớ dài hạn của nhóm này" in system and "điểm nội bộ của nhóm" in system
+
+
+async def test_word_is_saved_only_from_the_message_being_answered(tmp_path):
+    from pylos.lobby.office.agent_tools import ToolContext, discover
+
+    def ctx(text):
+        return ToolContext(GROUP, "u", "Thanh", False, huts_dir=tmp_path, message_text=text)
+
+    args = {"tu": "coin", "nghia": "Tiền tệ lưu hành nội bộ của Ban Công Nghệ, dùng mua tiên dược."}
+    old = await discover().call("ghi_khai_niem", args, ctx("ê còn mấy coin vậy m"))
+    assert "Chưa ghi" in old["error"] and not list(tmp_path.rglob("glossary.md"))
+    story = "để t kể: ban công nghệ dùng thứ tiền tệ lưu hành nội bộ gọi là coin để mua tiên dược"
+    assert "ok" in await discover().call("ghi_khai_niem", args, ctx(story))
+
+
+async def test_bot_is_reminded_to_save_when_a_message_explains_a_word(make_bot, agent):
+    bot = make_bot(ALLOW_ALL_CHATS="true")
+    bot.tool_names = ["ghi_khai_niem"]
+    await send(bot, event("/bot coin là tiền nội bộ của ban công nghệ"))
+    system, turns, ctx = agent.calls[-1]
+    assert "ghi_khai_niem NGAY" in turns[-1].text and "coin là tiền" in ctx.message_text
+    assert "ghi_khai_niem NGAY" not in str(bot.history.recent(GROUP, 10))  # lời dặn không vào session
+    await send(bot, event("/bot mai mấy giờ họp?"))
+    assert "ghi_khai_niem NGAY" not in agent.calls[-1][1][-1].text

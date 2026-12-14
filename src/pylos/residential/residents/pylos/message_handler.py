@@ -7,6 +7,7 @@ import dataclasses
 import logging
 import re
 import time
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -51,6 +52,25 @@ BARE_CALL_NOTE = (
     "các tin gần đây: có câu hỏi hay việc dở dang thì trả lời luôn, không thì đáp ngắn gọn, tự nhiên theo chuyện đang "
     "nói. Đừng lặp lại nguyên văn câu bạn đã nói.]"
 )
+# Lời dặn chỉ gửi ở lượt này khi tin có vẻ đang giải thích một từ: model hay quên tự ghi nếu không được nhắc.
+TEACHING_NOTE = (
+    "[Ghi chú của hệ thống: tin này có thể đang giải thích một từ hay tên riêng của nhóm. Nếu đúng vậy, gọi "
+    "ghi_khai_niem NGAY trong lượt này rồi mới trả lời, không đợi ai nhờ. Nếu không phải thì bỏ qua ghi chú này.]"
+)
+_TEACHING = re.compile(
+    r"nghĩa là|có nghĩa|tức là|gọi là|viết tắt|định nghĩa|giải thích|(?:để|đê) (?:t|tao|tui|tớ|mình) (?:kể|nói)"
+    r"|^\W*(?:\w+\W+){0,3}?\w+ là (?!gì|sao|ai)", re.IGNORECASE)
+_ASKED_BACK = re.compile(r"không nắm|không biết|không rõ|chưa nghe|là gì", re.IGNORECASE)
+
+
+def looks_like_teaching(text: str, last_reply: str = "") -> bool:
+    """Tin có dấu hiệu giải thích ("X là...", "để t kể..."), hoặc trả lời câu bot vừa bảo không biết."""
+    text = unicodedata.normalize("NFC", text or "")
+    if len(text.split()) < 3 or text.rstrip().endswith("?"):
+        return False
+    return bool(_TEACHING.search(text)) or bool(_ASKED_BACK.search(unicodedata.normalize("NFC", last_reply)))
+
+
 QUOTE_CHARS = 1000  # tin được trả lời: chỉ đưa cho AI từng này ký tự
 NO_OWNER_HINT = (
     "Bot chưa có chủ. Nếu bạn là người cài bot, hãy điền OWNER_ZALO_ID={user_id} "
@@ -439,6 +459,13 @@ class Bot:
         text = quote.text[:QUOTE_CHARS] or "(tin không có chữ, bạn không xem được)"
         return f"{BARE_CALL_TEXT}\n[Đang trả lời tin của {who}: {text}]"
 
+    def _message_text(self, msg: IncomingMessage) -> str | None:
+        """Chữ mà lượt này được phép ghi nhớ từ đó: tin đang trả lời và tin người khác mà nó quote."""
+        if msg.has_media:
+            return None
+        quoted = msg.quote.text if msg.quote is not None and msg.quote.owner_id != self._self_identity()[0] else ""
+        return f"{msg.text or ''}\n{quoted}"
+
     def _bare_call_note(self, chat_id: str) -> str:
         """Lời dặn và các tin gần đây, chỉ gửi cho AI ở lượt này (không ghi vào session)."""
         lines = [memory_line(r, limit=300) for r in self.memory.recent(chat_id, self.settings.filter_context_lines)]
@@ -670,6 +697,10 @@ class Bot:
         self.history.append(msg.chat_id, "user", prompt, uid=msg.from_id, name=msg.from_name, media=media_ids)
         records = self.history.recent(msg.chat_id, self.settings.history_turns)
         turns = self._turns(msg.chat_id, records)
+        if "ghi_khai_niem" in self.tool_names and self.settings.long_term_memory:
+            last_reply = next((str(r.get("text", "")) for r in reversed(records[:-1]) if r.get("role") == "model"), "")
+            if looks_like_teaching(prompt, last_reply):
+                note = f"{note}\n\n{TEACHING_NOTE}".strip()
         if note:
             turns[-1] = dataclasses.replace(turns[-1], text=f"{turns[-1].text}\n\n{note}")
         members = await self._members(msg.chat_id) if msg.is_group else {}
@@ -679,6 +710,7 @@ class Bot:
         ctx = ToolContext(
             msg.chat_id, msg.from_id, msg.from_name, is_owner, self.settings.data_dir, self.settings.huts_dir,
             is_group=msg.is_group, chat_name=self._chat_name(msg), message_id=msg.message_id,
+            message_text=self._message_text(msg),
             mentions=tuple(m for m in msg.mentions if m != self_id), members=members, self_id=self_id,
             can_assign=role in (LEADER, OWNER), role=role, web_search=self._web_search(),
             video_reader=self._video_reader(),
