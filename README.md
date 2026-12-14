@@ -151,6 +151,7 @@ Mở http://127.0.0.1:8081. Có hai cách vào:
 | Tổng quan | Bật / tắt / khởi động lại bot, xem trạng thái, tin và token hôm nay, biểu đồ 14 ngày, cảnh báo |
 | Nhóm | Đặt tên gợi nhớ, cho phép / chặn, đổi chế độ `all` / `default`, xóa lịch sử; có hiệu lực ngay, không cần khởi động lại |
 | Hội thoại | Đọc lịch sử bot dùng làm ngữ cảnh (tắt được bằng `ADMIN_SHOW_HISTORY=false`) |
+| Phiên Gemini | Xem nguyên văn server gửi gì cho Gemini và Gemini trả gì (bộ lọc, Pylos, tóm tắt...). Giữ `TRACE_DAYS` ngày, tắt ghi bằng `GEMINI_TRACE=false` |
 | Chỉ dẫn | Sửa `SYSTEM.md` (quy tắc chung, ở `gate/fence`) và `MEMORY.md`; các file khác trong workspace (như `SOUL.md`) sửa trực tiếp, bot tự nạp lại. Tự sao lưu vào `src/pylos/residential/residents/pylos/workspace/.backup/` |
 | Chat thử | Nói chuyện với trợ lý mà không qua Zalo (token vẫn được tính) |
 | Log | Xem log bot / giao diện, lọc theo mức, theo dõi trực tiếp |
@@ -278,6 +279,8 @@ Mỗi cuộc trò chuyện (nhóm hoặc chat riêng) đã được cho phép c�
 Tin không qua lọc vẫn nằm trong memorydata. Khi bạn hỏi "bot tóm tắt nhóm nói gì hôm nay" hay "lúc nãy Bình hẹn mấy giờ?", bot tự gọi tool `doc_memorydata` để đọc lại. Tool chỉ đọc được **chính cuộc trò chuyện đó**.
 
 Kiểm tra bộ lọc: giao diện quản lý → **Hội thoại** → chọn **Memorydata (tất cả tin)**. Mỗi tin có nhãn *qua lọc* hoặc *bị chặn*, kèm tầng và lý do. Trang **Tổng quan** đếm số tin qua và bị chặn trong ngày.
+
+**Trí nhớ dài hạn.** Mỗi nhóm / người có `huts/<chat>/long_term_memory/`, gồm các file trí nhớ mở đầu bằng phần mô tả (`name`, `description`). Code chỉ ghi thêm, không xoá. Bộ lọc đọc mô tả và chọn file Pylos cần đọc ở lượt đó. File đầu tiên là `glossary.md` (từ riêng của nhóm và các cách viết khác): người trong nhóm giải thích một từ thì Pylos ghi vào bằng tool `ghi_khai_niem`. Cài đặt: `LONG_TERM_MEMORY`, `LONG_TERM_MEMORY_CHARS`.
 
 Cấu hình (trang Cài đặt → **Bộ lọc & memorydata**): `FILTER_AI`, `FILTER_MODEL` (nên dùng model rẻ), `FILTER_CONTEXT_LINES`, `MEMORYDATA_KEEP` (số tin giữ lại mỗi file), `MEMORY_SUMMARY_WORDS` (số từ nhớ được từ các ngày trước). Muốn thêm tên gọi bot, sửa `BOT_NAMES`, ví dụ `bot,trợ lý,Pylos`.
 

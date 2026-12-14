@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from pylos.residential.residents.pylos import EchoAgent, GeminiAgent, PromptBuilder, discover
-from pylos.lobby.office.agent_tools import create_image, documents, web_reader
+from pylos.lobby.office.agent_tools import create_image, documents, glossary_terms, web_reader
 from pylos.residential.residents.filter.instructions import FilterInstructions
 from pylos.lobby.office.model_calls import ModelCalls, settings_lookup
 from pylos.residential.residents.pylos.message_handler import Bot
@@ -49,6 +49,7 @@ EXIT_ALREADY_RUNNING = 3
 def _build_agent(settings: Settings, allow_echo: bool = False):
     tools = discover()
     web_reader.configure(settings)  # tool web bật/tắt theo cài đặt (ẩn khỏi tools.names())
+    glossary_terms.configure(settings)  # tool ghi_khai_niem ẩn khi LONG_TERM_MEMORY tắt
     if not settings.gemini_api_key and allow_echo:
         return EchoAgent(), tools
     model_calls = ModelCalls(settings_lookup(settings))

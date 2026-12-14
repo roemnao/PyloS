@@ -746,3 +746,21 @@ async def test_replies_without_images_are_unchanged(tmp_path):
     bot = image_bot(tmp_path, zalo, ImageAgent([]))
     await send(bot, event("chào", **PRIVATE))
     assert zalo.events == [("text", "đây nhé")] and bot.stats.today()["images"] == 0
+
+
+async def test_bot_reads_glossary_chosen_by_filter_and_tool_writes_it(make_bot, agent):
+    from pylos.lobby.office.agent_tools import ToolContext, discover
+
+    bot = make_bot(ALLOW_ALL_CHATS="true")
+    await bot.handle_payload(event("/bot coin là gì"))
+    await bot.drain()
+    assert "Trí nhớ dài hạn" not in agent.calls[-1][0]  # chưa ai giải thích
+
+    ctx = ToolContext(GROUP, "user-1", "Thanh", False, huts_dir=bot.settings.huts_dir)
+    result = await discover().call("ghi_khai_niem", {"tu": "coin", "nghia": "điểm nội bộ của nhóm"}, ctx)
+    assert "ok" in result
+
+    await bot.handle_payload(event("/bot còn mấy coin"))
+    await bot.drain()
+    system = agent.calls[-1][0]
+    assert "## Trí nhớ dài hạn của nhóm này" in system and "điểm nội bộ của nhóm" in system

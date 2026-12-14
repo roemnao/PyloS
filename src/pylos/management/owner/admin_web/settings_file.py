@@ -56,6 +56,12 @@ FIELDS: tuple[FieldSpec, ...] = (
               "Lệnh /evaluate main hoặc /evaluate filter (chủ bot) đọc lại từng này tin gần nhất của chat đó, "
               "ghi lỗi tìm được vào experience.md trong workspace. Tốn token, tính vào hạn mức ngày.",
               kind="int", group="Bộ lọc & memorydata"),
+    FieldSpec("LONG_TERM_MEMORY", "Trí nhớ dài hạn",
+              "Bật: mỗi nhóm / người có các file trí nhớ (glossary.md: từ riêng của nhóm) trong long_term_memory/; bot tự ghi "
+              "khi được giải thích, bộ lọc chọn file cần đọc.", kind="bool", group="Bộ lọc & memorydata"),
+    FieldSpec("LONG_TERM_MEMORY_CHARS", "Ký tự mỗi file trí nhớ đưa cho bot",
+              "File dài hơn thì chỉ đưa các mục mới nhất (trên đĩa vẫn giữ đủ). 0 = đưa hết.",
+              kind="int", group="Bộ lọc & memorydata"),
     FieldSpec("GEMINI_TRACE", "Ghi lại lời gửi cho Gemini",
               "Bật: mỗi lần gọi Gemini (bộ lọc, trả lời, tóm tắt...) được ghi vào túp lều để xem ở trang Phiên Gemini.",
               kind="bool", group="Bộ lọc & memorydata"),

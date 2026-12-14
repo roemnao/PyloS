@@ -22,7 +22,8 @@ from pylos.lobby.dispatch.shared.storage import MODE_ALL, MODEL_FIXED, ActiveMod
 from pylos.gate.main_gate.media.media_fetch import Limits, MediaError, MediaFile, fetch_attachment
 from pylos.gate.main_gate.media.media_store import MediaStore
 from pylos.gate.main_gate.media.document_fetch import fetch_document
-from pylos.lobby.office.agent_tools import OutgoingFile, OutgoingImage, create_image, documents, web_reader
+from pylos.lobby.office.agent_tools import OutgoingFile, OutgoingImage, create_image, documents, glossary_terms, web_reader
+from pylos.lobby.dispatch.shared.long_term_memory import LongTermMemory
 from pylos.lobby.office.documents import files as doc_files
 from pylos.lobby.office.documents import reader as doc_reader
 from pylos.lobby.office.self_review.review_state import OFF, ReviewState
@@ -110,6 +111,8 @@ class Bot:
         self.instructions = FilterInstructions(settings.filter_workspace_dir)
         self.filter = MessageFilter(settings, agent, self._self_identity, self.instructions.text,
                                     self.instructions.shift_guide)
+        self.filter.long_memory = self.long_memory = LongTermMemory(settings.huts_dir)
+        glossary_terms.configure(settings)
         self.active_models = ActiveModelStore(settings.huts_dir)
         self.commands = CommandHandler(
             self.groups, self.history, self.usage, settings.bot_triggers, settings.daily_token_budget,
@@ -152,6 +155,7 @@ class Bot:
         web_reader.configure(settings)
         create_image.configure(settings)
         documents.configure(settings)
+        glossary_terms.configure(settings)
         self.media_limiter.per_minute = settings.user_media_per_hour
         self.chat_limiter.per_minute = settings.chat_rate_per_min
         if settings.allowed_chat_ids:
@@ -681,8 +685,11 @@ class Bot:
             teams=({k: list(t["members"]) for k, t in self.groups.get(msg.chat_id).teams.items()} if msg.is_group else {}),
         )
         team_names = [t["name"] for t in self.groups.get(msg.chat_id).teams.values()] if msg.is_group else []
+        long_term = []
+        if decision is not None and decision.memory and self.settings.long_term_memory:
+            long_term = self.long_memory.read(msg.chat_id, decision.memory, self.settings.long_term_memory_chars)
         system = self.prompts.build(is_group=msg.is_group, tool_names=self.tool_names, members=list(members.values()),
-                                    sender_role=role, team_names=team_names)
+                                    sender_role=role, team_names=team_names, long_term=long_term)
 
         was_over = self._over_budget()
         overrides = self._model_for(msg, decision) if decision is not None else {}

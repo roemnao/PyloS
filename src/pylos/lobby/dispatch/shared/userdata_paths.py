@@ -3,7 +3,8 @@
     management/owner/secrets/   khoá & thông số người dùng nhập: settings.env, zalo_login_session.json
     management/owner/runtime/   bot tự quản lý: logs/, *.lock, *.pid, bot_status.txt, standby, handover_backups/...
     gate/guest_house/huts/<chat_id>/   túp lều của MỘT người hoặc MỘT nhóm Zalo: memorydata_<dd-mm-yyyy>.txt (mọi tin trong ngày),
-                                       lost_memory/ (memorydata các ngày trước, bot không đọc), session_history.txt (gửi cho Gemini)
+                                       lost_memory/ (memorydata các ngày trước, bot không đọc), session_history.txt (gửi cho Gemini),
+                                       long_term_memory/ (file trí nhớ, chỉ ghi thêm), gemini_trace_* (log gỡ lỗi, giữ vài ngày)
     gate/guest_house/data/      cài đặt và thống kê chung: group_settings.txt, daily_stats.txt, token_usage.txt, ...
     residential/residents/pylos/workspace/   tài liệu riêng của bot (SOUL.md...), bot đọc hết; MEMORY.md (ghi nhớ). Git theo dõi (trừ .backup/)
     gate/fence/SYSTEM.md                     quy tắc chung của bot (nằm ở hàng rào, bot không tự sửa), git theo dõi

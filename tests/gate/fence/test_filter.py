@@ -344,3 +344,24 @@ async def test_prompt_says_who_the_bot_answered_last(make_filter, agent):
     agent.filter_reply = False
     await decide(make_filter(), msg("lần cuối t nhận coin từ m là 11/10"), mode="all", recent=recent)
     assert "Trợ lý trả lời Thanh lần gần nhất cách đây 3 phút." in agent.classify_calls[-1]
+
+
+async def test_filter_picks_memory_files_and_falls_back_to_known_terms(make_filter, agent, tmp_path):
+    from pylos.lobby.dispatch.shared.long_term_memory import LongTermMemory
+
+    f = make_filter()
+    f.long_memory = LongTermMemory(tmp_path / "huts")
+    agent.filter_reply = True
+    d = await decide(f, msg("coin là gì"), mode="all")
+    assert d.memory == () and "File trí nhớ" not in agent.classify_calls[-1]  # chưa có file nào
+
+    f.long_memory.append_term("g1", "coin", ["xu"], "điểm nội bộ", "Thanh")
+    agent.filter_memory = ["glossary", "khong-co"]
+    d = await decide(f, msg("lên lịch họp giúp"), mode="all")
+    assert d.memory == ("glossary",) and d.as_record()["memory"] == ["glossary"]
+    assert "- glossary:" in agent.classify_calls[-1] and '"memory"' in agent.classify_systems[-1]
+
+    agent.filter_memory = []
+    assert (await decide(f, msg("còn mấy xu vậy"), mode="all")).memory == ("glossary",)
+    assert (await decide(f, msg("mấy giờ rồi"), mode="all")).memory == ()
+    assert (await decide(f, msg("/bot coin là gì"))).memory == ("glossary",)

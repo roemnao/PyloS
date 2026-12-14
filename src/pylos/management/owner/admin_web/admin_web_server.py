@@ -679,6 +679,8 @@ def create_app(ctx: AdminContext, port: int) -> FastAPI:
             "ADMIN_SHOW_HISTORY": "true" if settings.admin_show_history else "false",
             "GEMINI_TRACE": "true" if settings.gemini_trace else "false",
             "TRACE_DAYS": str(settings.trace_days),
+            "LONG_TERM_MEMORY": "true" if settings.long_term_memory else "false",
+            "LONG_TERM_MEMORY_CHARS": str(settings.long_term_memory_chars),
             "ALLOW_ALL_CHATS": "true" if settings.allow_all_chats else "false",
             "SCHEDULE_OWNER_ONLY": "true",
             "BOT_NAMES": ",".join(settings.bot_names),
