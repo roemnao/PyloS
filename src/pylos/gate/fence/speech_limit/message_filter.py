@@ -43,7 +43,8 @@ Nhiệm vụ: quyết định TIN MỚI có đang hỏi trợ lý, nhờ trợ l
 Trả "reply": true khi:
 - tin nói với trợ lý (gọi tên, xưng hô với trợ lý, ra lệnh cho trợ lý);
 - tin là câu hỏi/yêu cầu tiếp nối ngay sau khi trợ lý vừa trả lời đúng người đó;
-- tin quote câu của trợ lý để hỏi, nhờ hoặc bắt bẻ chính nội dung đó ("là sao", "sai rồi, ý t là...").
+- tin quote câu của trợ lý để hỏi, nhờ hoặc bắt bẻ chính nội dung đó ("là sao", "sai rồi, ý t là...");
+- người vừa hỏi trợ lý giờ giải thích cho nó ("để t kể m nghe...", nghĩa của một từ trợ lý không biết).
 
 Trả "reply": false khi:
 - mọi người đang nói chuyện với nhau, hỏi nhau, tán gẫu, chào hỏi, cảm thán, đồng ý/cảm ơn;

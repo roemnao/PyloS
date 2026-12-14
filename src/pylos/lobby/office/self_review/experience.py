@@ -40,10 +40,26 @@ _ROLE = {
 _WHAT_TO_FIND = {
     "main": "Tìm lỗi trong CÂU TRẢ LỜI của trợ lý: sai sự thật, hiểu sai ý, trả lời lạc đề, dài dòng, sai giọng điệu, "
             "trái chỉ dẫn, nói đã làm việc chưa làm, bị người dùng sửa lại hoặc phàn nàn.",
-    "filter": "Tìm quyết định SAI của bộ lọc ở các dòng có [bộ lọc: ...]: cho qua tin không nhờ trợ lý (trợ lý chen vào "
-              "chuyện người khác), hoặc chặn tin đang nhờ trợ lý (người đó phải gọi lại, nhắc lại). "
+    "filter": "Tìm quyết định SAI của bộ lọc ở các dòng có [bộ lọc: ...], theo CẢ HAI CHIỀU:\n"
+              "(1) [bộ lọc: cho qua] mà đáng lẽ phải im: tin không nói với trợ lý, trợ lý chen vào chuyện người khác.\n"
+              "(2) [bộ lọc: bỏ qua] mà đáng lẽ phải trả lời: tin đang hỏi, nhờ, nói tiếp hoặc giải thích cho trợ lý; dấu "
+              "hiệu là người đó phải gọi lại, nhắc lại, hoặc trách trợ lý không trả lời.\n"
+              "Xét từng dòng bị bỏ qua cũng kỹ như dòng được cho qua: trợ lý im lặng cũng có thể là lỗi. "
               "Chỉ tính quyết định ở tầng 'ai'; tầng khác do luật trong code, không phải lỗi của bộ lọc.",
 }
+
+# Bộ lọc có hai loại lỗi ngược nhau: bắt model nói rõ loại nào ngay đầu dòng phân tích.
+_DIRECTION = (
+    "- analysis của bộ lọc phải bắt đầu bằng đúng một trong hai cụm: \"Đáng lẽ phải trả lời:\" (đã bỏ qua nhầm) hoặc "
+    "\"Đáng lẽ phải im:\" (đã cho qua nhầm).\n"
+)
+_DIRECTION_EXPLAIN = (
+    "Trước hết xác định chủ bot chê CHIỀU nào; đừng mặc định là trợ lý đã trả lời thừa. Đối chiếu lời chủ bot với dấu "
+    "[bộ lọc: ...] của các dòng quanh đó: chủ bot nói đáng lẽ phải trả lời, không trả lời, bỏ lỡ, hoặc muốn trợ lý "
+    "nghe / ghi nhớ điều người ta nói thì lỗi nằm ở dòng [bộ lọc: bỏ qua]; chủ bot nói chen vào, không phải nói với "
+    "trợ lý thì lỗi nằm ở dòng [bộ lọc: cho qua]. Lời chủ bot không rõ chiều thì xem dòng được dẫn bị bỏ qua hay cho "
+    "qua: quyết định đó là quyết định sai.\n"
+)
 
 
 _PRIVACY = ("Ghi nhớ này dùng chung cho mọi cuộc trò chuyện: thay tên người bằng 'người A', 'người B', bỏ số điện thoại, "
@@ -108,6 +124,7 @@ def build_explain_prompt(target: str, records: list[dict[str, Any]], rules: str,
         f"{_PRIVACY}\n"
         f"- analysis: một câu, tối đa {ANALYSIS_WORDS} từ: sai ở đâu và lần sau làm gì, đúng ý chủ bot, "
         "không tự thêm yêu cầu chủ bot không nói.\n"
+        + (_DIRECTION_EXPLAIN + _DIRECTION if target == "filter" else "") +
         "- example và analysis cộng lại dưới 180 từ, viết bằng tiếng Việt."
     )
     nearby = around_quote(records, quoted)
@@ -144,6 +161,7 @@ def build_prompt(target: str, records: list[dict[str, Any]], rules: str, known: 
         "- example: trích ngắn đoạn chat cho thấy lỗi (tin của người dùng và phản ứng sai của bot), một dòng. "
         f"{_PRIVACY}\n"
         f"- analysis: một câu, tối đa {ANALYSIS_WORDS} từ: sai ở đâu và lần sau làm gì.\n"
+        + (_DIRECTION if target == "filter" else "") +
         "- example và analysis cộng lại dưới 180 từ, viết bằng tiếng Việt."
     )
     content = (
