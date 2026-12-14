@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Callable
 
 from pylos.lobby.office.agent_tools.assign_events import match_member
 from pylos.lobby.dispatch.permissions.roles import BASIC, LABEL, LEADER, LEADER_OFF, LEADER_REMOVE, OWNER, allows, required_role
@@ -96,6 +97,8 @@ class CommandHandler:
         self.daily_budget = daily_budget
         self.allow_all = allow_all
         self.active_models = active_models
+        # Bot gắn vào: các dòng /status chỉ bot biết (model đang dùng, mức /adapt của chat).
+        self.extra_status: Callable[[str], list[str]] | None = None
 
     def handle(self, cmd: ParsedCommand, msg: IncomingMessage, role: str = OWNER,
                members: dict[str, str] | None = None, self_id: str = "") -> str:
@@ -151,7 +154,7 @@ class CommandHandler:
                 f"Chế độ: {describe_mode(state.mode, self.triggers)}\n"
                 f"Chế độ model: {state.model_mode}\n"
                 f"Token hôm nay: {self.usage.used_today()}{budget}"
-            )
+            ) + "".join(f"\n{line}" for line in (self.extra_status(chat_id) if self.extra_status else []))
         return help_text(role)
 
     # ---------- leader ----------
