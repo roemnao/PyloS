@@ -28,7 +28,7 @@ from pylos.lobby.dispatch.shared.long_term_memory import LongTermMemory
 from pylos.lobby.office.documents import files as doc_files
 from pylos.lobby.office.documents import reader as doc_reader
 from pylos.lobby.office.self_review.review_state import OFF, ReviewState
-from pylos.lobby.office.self_review.reviewer import SelfReviewer
+from pylos.lobby.office.self_review.reviewer import LEVEL_TEXT, SelfReviewer
 from pylos.lobby.office.documents.files import DocError
 from pylos.lobby.office.model_calls.call_trace import CallTrace, trace_chat, trace_message
 from pylos.residential.residents.pylos.gemini_agent import MediaRef
@@ -160,6 +160,7 @@ class Bot:
         self._archive_tasks: dict[str, asyncio.Task[None]] = {}  # đang tóm tắt + cất memorydata ngày cũ của chat
         self._archive_failures: dict[str, tuple[int, float]] = {}  # chat -> (số lần tóm tắt lỗi, monotonic được thử lại)
         self.reviewer = SelfReviewer(self, ReviewState(data / EVALUATION_STATE_FILE))  # /evaluate, /adapt
+        self.commands.extra_status = self._status_lines
 
     def apply_settings(self, settings: Settings) -> None:
         """Áp cấu hình mới khi đang chạy (đổi trong trang quản lý), không cần khởi động lại."""
@@ -189,6 +190,15 @@ class Bot:
                       max_output_tokens=settings.max_output_tokens, timeout_seconds=settings.llm_timeout_seconds,
                       thinking_level=settings.thinking_level, fallback_models=settings.fallback_models,
                       model_retry_minutes=settings.model_retry_minutes)
+
+    def _status_lines(self, chat_id: str) -> list[str]:
+        """Dòng thêm của /status: model sẽ trả lời tin kế của chat này và mức tự đánh giá."""
+        held = self.active_models.get(chat_id)
+        model = held.get("model") or self.settings.gemini_model
+        thinking = (held.get("thinking") if held else self.settings.thinking_level) or "model tự quyết"
+        source = f"hồ sơ {held.get('profile') or '?'}" if held else "cấu hình chung"
+        return [f"Model: {model} ({source}, thinking {thinking})",
+                f"Tự đánh giá (/adapt): {LEVEL_TEXT[self.reviewer.state.level(chat_id)]}"]
 
     def _chat_name(self, msg: IncomingMessage) -> str:
         label = self.groups.get(msg.chat_id).label

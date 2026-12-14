@@ -766,6 +766,19 @@ async def test_bot_reads_glossary_chosen_by_filter_and_tool_writes_it(make_bot, 
     assert "## Trí nhớ dài hạn của nhóm này" in system and "điểm nội bộ của nhóm" in system
 
 
+async def test_status_shows_model_and_adapt_level(make_bot, zalo):
+    bot = make_bot(ALLOW_ALL_CHATS="true")
+    await send(bot, event("/status", from_id=OWNER))
+    text = zalo.texts(GROUP)[-1]
+    assert f"Model: {bot.settings.gemini_model} (cấu hình chung" in text and "/adapt): không tự gọi" in text
+
+    bot.active_models.set(GROUP, profile="coding", model="m-code", thinking="medium", fallbacks=())
+    await send(bot, event("/adapt medium", from_id=OWNER))
+    await send(bot, event("/status", from_id=OWNER))
+    text = zalo.texts(GROUP)[-1]
+    assert "Model: m-code (hồ sơ coding, thinking medium)" in text and "/adapt): mỗi 12 giờ" in text
+
+
 async def test_word_is_saved_only_from_the_message_being_answered(tmp_path):
     from pylos.lobby.office.agent_tools import ToolContext, discover
 
