@@ -28,6 +28,7 @@ from pylos.lobby.dispatch.shared.config import Settings
 from pylos.lobby.dispatch.clock.vietnam_time import now_ms, now_vn
 from pylos.gate.side_gate.vps import bot_process
 from pylos.lobby.office.self_review.experience import EXPERIENCE_NAME
+from pylos.lobby.office.model_calls.call_trace import is_trace_path
 from pylos.lobby.dispatch.shared.userdata_paths import CONSOLE_TEST_DIR, HANDOVER_BACKUP_DIR, PROCESSED_IDS_FILE
 
 MAX_FILES = 100_000
@@ -51,7 +52,8 @@ class HandoverError(Exception):
 
 def _skip(path: Path, root: Path) -> bool:
     rel = path.relative_to(root)
-    return any(part in SKIP_DIRS for part in rel.parts[:-1]) or path.name.endswith(SKIP_SUFFIXES)
+    return (any(part in SKIP_DIRS for part in rel.parts[:-1]) or path.name.endswith(SKIP_SUFFIXES)
+            or is_trace_path(path))  # trace Gemini chỉ để gỡ lỗi, không mang theo máy mới
 
 
 def _tree(root: Path) -> list[Path]:

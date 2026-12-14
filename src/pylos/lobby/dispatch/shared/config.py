@@ -97,6 +97,8 @@ class Settings:
     admin_token: str = ""
     admin_port: int = 8081
     admin_show_history: bool = True
+    gemini_trace: bool = True  # ghi lại lời gửi cho Gemini vào túp lều (trang "Phiên Gemini")
+    trace_days: int = 3  # số ngày giữ trace; 0 = giữ hết
     allow_all_chats: bool = False
     # RECEIVE_MODE=personal: chạy trên acc Zalo cá nhân thay cho Zalo Bot (xem gate/main_gate/zalo/personal_account.py)
     zalo_imei: str = ""
@@ -258,6 +260,8 @@ class Settings:
             admin_token=env.get("ADMIN_TOKEN", "").strip(),
             admin_port=_int(env, "ADMIN_PORT", 8081, minimum=1),
             admin_show_history=_bool(env, "ADMIN_SHOW_HISTORY", True),
+            gemini_trace=_bool(env, "GEMINI_TRACE", True),
+            trace_days=_int(env, "TRACE_DAYS", 3),
             allow_all_chats=_bool(env, "ALLOW_ALL_CHATS", False),
             zalo_imei=env.get("ZALO_IMEI", "").strip(),
             bot_names=_csv(env["BOT_NAMES"]) if "BOT_NAMES" in env else ("bot",),

@@ -169,6 +169,7 @@ class GeminiAgent:
         self.model_calls = None if client is not None else model_calls
         self._model = model
         self._tools = tools
+        self.tracer: Any = None  # CallTrace (Bot gắn vào): ghi lại mọi lần gọi cho trang "Phiên Gemini"
         self._max_rounds = max_tool_rounds
         self._max_output_tokens = max_output_tokens
         self._timeout = timeout_seconds
@@ -320,7 +321,7 @@ class GeminiAgent:
                 await asyncio.sleep(self.retry_delay * failures)
 
     async def _generate_any(self, contents: Any, config: Any, models: list[str], *, level: str = "",
-                            timeout: float | None = None, retry_timeout: bool = True) -> tuple[Any, str]:
+                            timeout: float | None = None, retry_timeout: bool = True, kind: str = "") -> tuple[Any, str]:
         """Thử lần lượt các model trong `models`; trả (kết quả, model đã trả lời).
 
         Model chưa phải cuối: lỗi (5xx, mạng, hết giờ, 429, 404) thì sang ngay model kế, không thử lại; model cuối giữ
@@ -332,13 +333,16 @@ class GeminiAgent:
             while True:
                 config.thinking_config = (types.ThinkingConfig(thinking_level=level)
                                           if level and name not in self._no_thinking else None)
+                started = time.monotonic()
                 try:
                     result = await self._generate(
                         contents, config, model=name, timeout=timeout, retry_timeout=retry_timeout and final,
                         retries=None if final else self.FAILOVER_RETRIES)
+                    self._trace(kind, name, config, contents, started, response=result)
                     self._cooling.pop(name, None)
                     return result, name
                 except Exception as exc:  # noqa: BLE001 - phân loại lỗi bên dưới
+                    self._trace(kind, name, config, contents, started, error=f"{type(exc).__name__}: {str(exc)[:500]}")
                     if config.thinking_config is not None and _rejects_thinking(exc):
                         log.info("Model %s không nhận thinking_level, gọi lại không có tham số này: %s", name, exc)
                         self._no_thinking.add(name)
@@ -356,6 +360,16 @@ class GeminiAgent:
                                 str(exc)[:120], models[index + 1])
                     break
         raise AssertionError("unreachable")
+
+    def _trace(self, kind: str, model: str, config: Any, contents: Any, started: float, *, response: Any = None,
+               error: str = "") -> None:
+        if self.tracer is None:
+            return
+        thinking = getattr(config, "thinking_config", None)
+        self.tracer.record(
+            kind=kind, model=model, system=str(getattr(config, "system_instruction", "") or ""), contents=contents,
+            response=response, thinking=str(getattr(thinking, "thinking_level", "") or "").split(".")[-1].lower(),
+            ms=int((time.monotonic() - started) * 1000), error=error)
 
     async def reply(self, system: str, turns: list[Turn], ctx: ToolContext, *, model: str | None = None,
                     thinking_level: str | None = None, fallbacks: tuple[str, ...] = ()) -> AgentReply:
@@ -384,7 +398,7 @@ class GeminiAgent:
             return AgentReply(text, tokens, tuple(steps), used, int((time.monotonic() - started) * 1000), thinking)
 
         for round_number in range(self._max_rounds + 1):
-            response, used = await self._generate_any(contents, config, models, level=level)
+            response, used = await self._generate_any(contents, config, models, level=level, kind="reply")
             models = [used]  # các vòng tool sau ở lại đúng model đã trả lời (không trộn model giữa chừng)
             tokens += _usage_tokens(response)
             calls = response.function_calls or []
@@ -417,7 +431,7 @@ class GeminiAgent:
             tools=[types.Tool(google_search=types.GoogleSearch())],
         )
         contents = [types.Content(role="user", parts=[types.Part.from_text(text=query)])]
-        response, _ = await self._generate_any(contents, config, self.chain(), level=self._thinking_level)
+        response, _ = await self._generate_any(contents, config, self.chain(), level=self._thinking_level, kind="search")
         sources: list[dict[str, str]] = []
         seen: set[str] = set()
         for candidate in response.candidates or []:
@@ -445,7 +459,7 @@ class GeminiAgent:
             max_output_tokens=self._max_output_tokens,
             media_resolution=types.MediaResolution.MEDIA_RESOLUTION_LOW,
         )
-        response, _ = await self._generate_any(contents, config, self.chain(), level=self._thinking_level)
+        response, _ = await self._generate_any(contents, config, self.chain(), level=self._thinking_level, kind="video")
         return {"summary": (response.text or "").strip() or "Không xem được video."}, _usage_tokens(response)
 
     async def summarize(self, text: str, max_words: int, *, model: str | None = None) -> tuple[str, int]:
@@ -457,7 +471,7 @@ class GeminiAgent:
             temperature=0.2,
             max_output_tokens=max(1024, max_words * 4),  # tính cả token "suy nghĩ"
         )
-        response, _ = await self._generate_any(text, config, self.chain(model), level="low")
+        response, _ = await self._generate_any(text, config, self.chain(model), level="low", kind="summarize")
         return (response.text or "").strip(), _usage_tokens(response)
 
     async def review(self, system: str, text: str, *, model: str | None = None) -> tuple[dict[str, Any], int]:
@@ -468,7 +482,7 @@ class GeminiAgent:
             max_output_tokens=8192,  # tính cả token "suy nghĩ"
             response_mime_type="application/json",
         )
-        response, _ = await self._generate_any(text, config, self.chain(model), level="low")
+        response, _ = await self._generate_any(text, config, self.chain(model), level="low", kind="review")
         return _classify_json(response), _usage_tokens(response)
 
     async def classify(self, system: str, text: str, *, model: str | None = None,
@@ -493,7 +507,7 @@ class GeminiAgent:
                 attempts += 1
                 try:
                     response, used = await self._generate_any(text, config, models, level="low", timeout=timeout,
-                                                              retry_timeout=False)
+                                                              retry_timeout=False, kind="filter")
                     break
                 except asyncio.TimeoutError:
                     if attempts >= 2:

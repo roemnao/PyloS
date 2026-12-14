@@ -10,6 +10,7 @@ const PAGES = [
   ["servers", "Máy chủ"],
   ["groups", "Nhóm"],
   ["history", "Hội thoại"],
+  ["trace", "Phiên Gemini"],
   ["workspace", "Chỉ dẫn"],
   ["playground", "Chat thử"],
   ["logs", "Log"],
@@ -752,6 +753,134 @@ async function renderHistory(main) {
   state.cleanup.push(() => clearInterval(timer));
 }
 
+// ---------- Phiên Gemini: server đã gửi gì cho Gemini và Gemini trả gì ----------
+
+const TRACE_KINDS = {
+  filter: "Bộ lọc", profile: "Bộ lọc (chọn mức)", reply: "Pylos", summarize: "Tóm tắt",
+  review: "Tự đánh giá", search: "Tìm web", video: "Xem video",
+};
+const TRACE_GROUPS = { filter: ["filter", "profile"], reply: ["reply"], other: ["summarize", "review", "search", "video"] };
+
+function tracePartText(part) {
+  if (part.text !== undefined) return part.text;
+  if (part.call) return `→ gọi tool ${part.call}\n${JSON.stringify(part.args, null, 2)}`;
+  if (part.result_of) return `← kết quả ${part.result_of}\n${JSON.stringify(part.result, null, 2)}`;
+  return `[${part.media}]`;
+}
+
+function traceTurnsText(turns) {
+  return turns.map((t) => `[${t.role}]\n${t.parts.map(tracePartText).join("\n")}`).join("\n\n");
+}
+
+function traceBox(title, text, body, open = false) {
+  const copy = h("button", { type: "button", class: "btn small", text: "Sao chép", onclick: () =>
+    navigator.clipboard.writeText(text).then(() => toast("Đã sao chép", "ok"), () => toast("Không sao chép được", "error")) });
+  return h("details", { class: "trace-box", open }, h("summary", { text: `${title} · ${num(text.length)} ký tự` }), copy, body);
+}
+
+function traceSystem(system) {
+  // Chia theo tiêu đề "## " để thấy ngay SOUL, Bối cảnh, Trí nhớ dài hạn...
+  const sections = system.split(/^(?=## )/m).filter((s) => s.trim());
+  return sections.length < 2 ? [h("pre", { text: system })] : sections.map((s) => {
+    const name = s.startsWith("## ") ? s.slice(3, s.indexOf("\n") < 0 ? undefined : s.indexOf("\n")) : "Quy tắc chung";
+    return h("details", { class: "trace-section" }, h("summary", { text: name }), h("pre", { text: s.trim() }));
+  });
+}
+
+function traceCall(chatId, day, call) {
+  const body = h("div", { class: "trace-body" });
+  let loaded = false;
+  const details = h("details", { class: "trace-call" },
+    h("summary", {},
+      h("span", { class: `pill small ${call.error ? "off" : call.kind === "reply" ? "warn" : ""}`, text: TRACE_KINDS[call.kind] || call.kind }),
+      h("span", { class: "muted small", text: `${timeText(call.t)} · ${call.model}${call.thinking ? ` (${call.thinking})` : ""} · ${num(call.tokens)} token · ${num(call.ms)} ms` }),
+      h("span", { class: "trace-out", text: call.error || call.output || "" })),
+    body);
+  details.addEventListener("toggle", async () => {
+    if (!details.open || loaded) return;
+    loaded = true;
+    fill(body, h("p", { class: "muted", text: "Đang tải…" }));
+    try {
+      const e = await api(`/api/trace/${encodeURIComponent(chatId)}/${day}/${call.id}`);
+      const contents = traceTurnsText(e.contents || []);
+      const output = e.error || (e.output || []).map(tracePartText).join("\n");
+      fill(body,
+        traceBox("System", e.system || "", traceSystem(e.system || "")),
+        traceBox("Contents (gửi đi)", contents, (e.contents || []).map((t) =>
+          h("div", { class: `bubble ${t.role === "model" ? "model" : "user"}` },
+            h("span", { class: "meta", text: t.role }), t.parts.map(tracePartText).join("\n"))), true),
+        traceBox("Output (Gemini trả)", output, h("pre", { text: output }), true));
+    } catch (err) {
+      loaded = false;
+      fill(body, h("p", { class: "error", text: err.message }));
+    }
+  });
+  return details;
+}
+
+async function renderTrace(main) {
+  const title = () => h("h1", { text: "Phiên Gemini" });
+  fill(main, title(), h("p", { class: "muted", text: "Đang tải…" }));
+  const { enabled, chats } = await api("/api/trace");
+  if (!chats.length) {
+    fill(main, title(), h("p", { class: "empty", text: enabled
+      ? "Chưa có lần gọi nào được ghi. Nhắn bot một tin rồi mở lại trang này."
+      : "Đang tắt ghi (GEMINI_TRACE=false). Bật ở trang Cài đặt." }));
+    return;
+  }
+  const view = state.trace || (state.trace = { chat: "", day: "", group: "", live: true });
+  if (!chats.some((c) => c.chat_id === view.chat)) view.chat = chats[0].chat_id;
+
+  const list = h("div", { class: "trace-list" });
+  const rows = new Map();  // id -> phần tử đã vẽ: giữ nguyên mục đang mở khi tự cập nhật
+  let lastKey = "";
+
+  const chatSelect = h("select", { "aria-label": "Cuộc trò chuyện", onchange: (e) => { view.chat = e.target.value; view.day = ""; load(true); } },
+    chats.map((c) => h("option", { value: c.chat_id, selected: c.chat_id === view.chat, text: `${c.label || "Nhóm"} · ${c.chat_id.slice(0, 10)}…` })));
+  const daySelect = h("select", { "aria-label": "Ngày", onchange: (e) => { view.day = e.target.value; load(true); } });
+  const groupSelect = h("select", { "aria-label": "Loại", onchange: (e) => { view.group = e.target.value; load(true); } },
+    [["", "Tất cả"], ["filter", "Bộ lọc"], ["reply", "Pylos"], ["other", "Khác"]].map(([value, text]) =>
+      h("option", { value, text, selected: value === view.group })));
+  const live = h("input", { type: "checkbox", checked: view.live, onchange: (e) => { view.live = e.target.checked; } });
+
+  async function load(force = false) {
+    const chatId = view.chat;
+    const data = await api(`/api/trace/${encodeURIComponent(chatId)}?date=${encodeURIComponent(view.day)}`);
+    if (chatId !== view.chat) return;  // đã chọn chat khác trong lúc chờ
+    const key = `${chatId}:${data.date}:${data.total}:${view.group}`;
+    if (!force && key === lastKey) return;
+    if (!lastKey.startsWith(`${chatId}:${data.date}:`)) rows.clear();
+    lastKey = key;
+    daySelect.replaceChildren(...data.days.map((d, i) =>
+      h("option", { value: i ? d : "", text: d, selected: d === data.date })));
+    const calls = data.calls.filter((c) => !view.group || TRACE_GROUPS[view.group].includes(c.kind));
+    const blocks = [];  // các lần gọi liền nhau của cùng một tin
+    for (const call of calls) {
+      const prev = blocks[blocks.length - 1];
+      if (prev && call.msg_id && prev.id === call.msg_id) prev.calls.push(call);
+      else blocks.push({ id: call.msg_id, message: call.message, calls: [call] });
+    }
+    fill(list, blocks.reverse().map((b) => h("div", { class: "card" },
+      h("p", { class: "trace-msg", text: b.message || "(việc nền, không thuộc tin nào)" }),
+      b.calls.map((c) => {
+        if (!rows.has(c.id)) rows.set(c.id, traceCall(chatId, data.date, c));
+        return rows.get(c.id);
+      }))));
+    if (!blocks.length) fill(list, h("p", { class: "empty", text: "Không có lần gọi nào." }));
+  }
+
+  fill(main, title(),
+    enabled ? null : h("p", { class: "muted small", text: "Đang tắt ghi (GEMINI_TRACE=false): chỉ còn dữ liệu cũ." }),
+    h("div", { class: "row", style: "margin-bottom:.75rem" },
+      h("div", { style: "flex:1;min-width:220px" }, chatSelect), h("div", {}, daySelect), h("div", {}, groupSelect),
+      h("label", { class: "switch" }, live, "Theo dõi trực tiếp"),
+      h("button", { class: "btn", type: "button", text: "Tải lại", onclick: () => load(true).catch(reportError) })),
+    list);
+  await load(true);
+  const timer = setInterval(() => { if (view.live) load().catch(reportError); }, 5000);
+  state.cleanup.push(() => clearInterval(timer));
+}
+
 // ---------- Chỉ dẫn (mọi file .md trong workspace) ----------
 
 // id từ server: "SYSTEM", "MEMORY", "main/<file>.md", "filter/<file>.md"
@@ -1120,6 +1249,7 @@ const RENDERERS = {
   servers: renderServers,
   groups: renderGroups,
   history: renderHistory,
+  trace: renderTrace,
   workspace: (main) => renderWorkspace(main, "SYSTEM"),
   playground: renderPlayground,
   logs: renderLogs,

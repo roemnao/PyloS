@@ -56,6 +56,11 @@ FIELDS: tuple[FieldSpec, ...] = (
               "Lệnh /evaluate main hoặc /evaluate filter (chủ bot) đọc lại từng này tin gần nhất của chat đó, "
               "ghi lỗi tìm được vào experience.md trong workspace. Tốn token, tính vào hạn mức ngày.",
               kind="int", group="Bộ lọc & memorydata"),
+    FieldSpec("GEMINI_TRACE", "Ghi lại lời gửi cho Gemini",
+              "Bật: mỗi lần gọi Gemini (bộ lọc, trả lời, tóm tắt...) được ghi vào túp lều để xem ở trang Phiên Gemini.",
+              kind="bool", group="Bộ lọc & memorydata"),
+    FieldSpec("TRACE_DAYS", "Số ngày giữ trace",
+              "Trace cũ hơn bị xoá. 0 = giữ hết (tốn đĩa).", kind="int", group="Bộ lọc & memorydata"),
     FieldSpec("MEDIA_INPUT", "Cho bot xem ảnh, video, nghe tin thoại",
               "Bật: chat riêng gửi ảnh/video/tin thoại thì Gemini xem hoặc nghe và trả lời; trong nhóm chỉ khi gọi bot (chú thích có /bot, @tag, tên bot) hoặc vừa gọi bot trong 2 phút. Tốn token hơn tin chữ.",
               kind="bool", group="Ảnh, video & web"),

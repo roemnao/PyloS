@@ -526,3 +526,29 @@ def test_under_systemd_reads_invocation_id(monkeypatch):
     assert bot_process.under_systemd()
     monkeypatch.delenv("INVOCATION_ID")
     assert not bot_process.under_systemd()
+
+
+def test_trace_api_lists_calls_checks_chat_and_respects_history_switch(client, env_path, tmp_path):
+    from pylos.lobby.office.model_calls.call_trace import CallTrace, trace_chat, trace_message
+    from pylos.lobby.dispatch.shared.config import Settings
+
+    settings = Settings.from_env({"HUTS_DIR": "huts", "ZALO_BOT_TOKEN": "t"}, base_dir=tmp_path)
+    trace_chat("g1")
+    trace_message("1", "An: coin là gì")
+    CallTrace(lambda: settings).record(kind="filter", model="m", system="CHỈ DẪN", contents="TIN MỚI")
+    trace_chat("")
+
+    chats = client.get("/api/trace", headers=AUTH).json()["chats"]
+    assert [c["chat_id"] for c in chats] == ["g1"]
+    listing = client.get("/api/trace/g1", headers=AUTH).json()
+    call = listing["calls"][0]
+    assert (call["kind"], call["message"]) == ("filter", "An: coin là gì")
+    detail = client.get(f"/api/trace/g1/{listing['date']}/{call['id']}", headers=AUTH).json()
+    assert detail["system"] == "CHỈ DẪN" and detail["contents"][0]["parts"][0]["text"] == "TIN MỚI"
+    assert client.get("/api/trace/nope", headers=AUTH).status_code == 404
+    assert client.get("/api/trace/..%2Fdata", headers=AUTH).status_code == 404
+    assert client.get(f"/api/trace/g1/{listing['date']}/9", headers=AUTH).status_code == 404
+
+    env_path.write_text(ENV_TEXT + "ADMIN_SHOW_HISTORY=false\n", encoding="utf-8")
+    assert client.get("/api/trace", headers=AUTH).status_code == 403
+    assert client.get("/api/trace/g1", headers=AUTH).status_code == 403

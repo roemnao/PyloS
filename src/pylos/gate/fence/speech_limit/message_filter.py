@@ -29,6 +29,7 @@ from pylos.lobby.dispatch.shared.config import SHIFT_PROFILES, Settings
 from pylos.gate.fence.speech_limit.text_fold import fold
 from pylos.lobby.dispatch.shared.storage import MODE_ALL
 from pylos.gate.main_gate.zalo import IncomingMessage
+from pylos.lobby.office.model_calls.call_trace import call_kind
 
 log = logging.getLogger(__name__)
 
@@ -236,8 +237,10 @@ class MessageFilter:
         """Phân loại việc của tin đã qua lọc. Lỗi thì trả rỗng: bot vẫn trả lời bằng model chung."""
         try:
             system = ((self.shift_instructions() if self.shift_instructions else "") or PROFILE_SYSTEM) + PROFILE_ONLY_SUFFIX
-            data, tokens = await self.agent.classify(
-                system, self._user_prompt(msg, text, recent, current_profile), model=self.settings.filter_model or None)
+            with call_kind("profile"):
+                data, tokens = await self.agent.classify(
+                    system, self._user_prompt(msg, text, recent, current_profile),
+                    model=self.settings.filter_model or None)
         except Exception as exc:  # noqa: BLE001 - không phân loại được thì dùng model chung
             log.warning("Không phân loại được loại việc ở chat %s, dùng model chung: %s: %s",
                         msg.chat_id, type(exc).__name__, str(exc)[:150])
