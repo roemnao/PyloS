@@ -113,6 +113,18 @@ def serialize_contents(contents: Any) -> list[dict[str, Any]]:
     return out
 
 
+def _usage(response: Any) -> dict[str, int]:
+    """Token Google báo cho một lần gọi. Input gồm cả phần công cụ của Google (vd Google Search) đưa thêm vào."""
+    usage = getattr(response, "usage_metadata", None)
+
+    def count(name: str) -> int:
+        return int(getattr(usage, name, 0) or 0)
+
+    return {"tokens": count("total_token_count"),
+            "input_tokens": count("prompt_token_count") + count("tool_use_prompt_token_count"),
+            "thinking_tokens": count("thoughts_token_count"), "output_tokens": count("candidates_token_count")}
+
+
 def _output(response: Any) -> list[dict[str, Any]]:
     candidates = getattr(response, "candidates", None) or []
     content = getattr(candidates[0], "content", None) if candidates else None
@@ -158,14 +170,12 @@ class CallTrace:
             else:
                 prompt.parent.mkdir(parents=True, exist_ok=True)
                 prompt.write_text(_cut(system), encoding="utf-8")
-        usage = getattr(response, "usage_metadata", None)
         msg_id, label = _msg.get()
         entry = {
             "t": now_ms(), "kind": kind, "model": model, "thinking": thinking, "ms": ms, "msg_id": msg_id,
             "message": label, "system_sha": sha, "contents": serialize_contents(contents),
             "output": _output(response) if response is not None else [],
-            "tokens": int(getattr(usage, "total_token_count", 0) or 0) if usage else 0,
-            "input_tokens": int(getattr(usage, "prompt_token_count", 0) or 0) if usage else 0,
+            **_usage(response),
             "error": _cut(error),
         }
         with path.open("a", encoding="utf-8") as f:
