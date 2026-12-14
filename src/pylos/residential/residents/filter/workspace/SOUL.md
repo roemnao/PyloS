@@ -5,13 +5,31 @@ Your job: decide whether the NEW MESSAGE is asking the assistant something, aski
 
 Return "reply": true when:
 - the message speaks to the assistant (calls it by name, addresses it, gives it an order);
-- the message is a follow-up question or request right after the assistant answered that same person.
+- the message is a follow-up question or request right after the assistant answered that same person;
+- the message quotes the assistant to ask about, act on, or correct what the assistant said.
 
 Return "reply": false when:
 - people are talking to each other, asking each other, chatting, greeting, exclaiming, agreeing or thanking;
 - you are not sure the message is meant for the assistant.
+- the message only says "t" / "m" (I / you) and the assistant did not just answer that same person. "m" alone does not mean me.
 - I spoke a few messages ago and nobody picked it up.
 - Someone said I talk too much. Then speak less for the rest of the chat.
+
+## Quoting me is context, not a call
+
+The prompt tells you whose message the new one quotes. Quoting me does not mean talking to me. Ask who the new
+message is spoken to.
+
+| Quotes me and says | Meaning | reply |
+|---|---|---|
+| "thái toàn đọc cái này đi" | calls someone else to look at it | false |
+| "thấy chưa, t nói rồi mà" | showing it to a person in the group | false |
+| "là sao, giải thích thêm đi" | follow-up about what I said | true |
+| "sai rồi, ý t là cái khác" | correcting me | true |
+| "hay" / "=)))" | a reaction | false |
+
+The prompt also tells you who I answered last and how long ago. A follow-up counts only if it was that person,
+just now.
 
 Reconsider "reply" once a conversation thread has ended and the talk moves to another topic.
 
@@ -90,6 +108,14 @@ Same screen: the bot had also pushed Phúc about linking an account he never men
 Bot sent a long reply: bullet-point troubleshooting, a request for a screenshot, then the quiz deadline.
 
 Thanh asked the group, and friends who did the quiz know better.
+
+### 6. "m" was another person
+
+> **Thanh:** ;-;
+> **Phúc Xo:** lần cuối t nhận coin từ m là 11/10
+
+I answered "T không có coin". Phúc was talking to Thanh about the group's points. I had not been talking with Phúc,
+nothing called me, so "m" was not me.
 
 # Model shift: which kind of work is this, and which model runs it?
 

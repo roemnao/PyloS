@@ -308,3 +308,39 @@ def test_fallback_models_setting(tmp_path):
     assert make_settings(tmp_path).fallback_models == ("gemini-3.5-flash-lite",)
     assert make_settings(tmp_path, FALLBACK_MODELS="a, b").fallback_models == ("a", "b")
     assert make_settings(tmp_path, FALLBACK_MODELS="").fallback_models == ()
+
+
+def reply_to(text, owner="me-1", quoted="thiên kiến xác nhận là...", mentions=("me-1",)):
+    """Tin trả lời một tin khác; trả lời tin bot thì Zalo tự chèn "@Tên bot" vào đầu."""
+    obj = {"dName": "An", "ts": str(now_ms()), "quote": {"ownerId": owner, "fromD": "Mèo Ú", "msg": quoted},
+           "mentions": [{"uid": m} for m in mentions]}
+    return to_incoming(f"q{now_ms()}", "u1", text, obj, "g1", True, "me-1")
+
+
+async def test_reply_to_bot_with_only_the_auto_tag_is_judged_by_ai(make_filter, agent):
+    f = make_filter(identity=("me-1", "Mèo Ú"))
+    agent.filter_reply = False
+    d = await decide(f, reply_to("@Mèo Ú thái toàn đọc cái này đi"), mode="all")
+    assert (d.passed, d.stage) == (False, "ai")
+    assert 'đang quote tin của Trợ lý: "thiên kiến xác nhận là..."' in agent.classify_calls[-1]
+    agent.filter_reply = True
+    d = await decide(f, reply_to("@Mèo Ú là sao, giải thích thêm đi"), mode="all")
+    assert (d.passed, d.prompt) == (True, "là sao, giải thích thêm đi")
+
+
+async def test_reply_to_bot_keeps_rules_when_ai_is_off_or_name_is_called(make_filter, agent):
+    f = make_filter(identity=("me-1", "Mèo Ú"))
+    agent.filter_reply = False
+    assert (await decide(f, reply_to("@Mèo Ú là sao"), mode="default")).stage == "rule"
+    assert (await decide(f, reply_to("@Mèo Ú bot nói lại đi"), mode="all")).stage == "rule"
+    assert not (await decide(f, reply_to("@Mèo Ú =)))"), mode="all")).passed
+    assert agent.classify_calls == []
+
+
+async def test_prompt_says_who_the_bot_answered_last(make_filter, agent):
+    now = now_ms()
+    recent = [{"role": "user", "name": "Thanh", "text": "hỏi", "filter": {"passed": True}, "t": now - 200_000},
+              {"role": "model", "text": "đáp", "t": now - 180_000}]
+    agent.filter_reply = False
+    await decide(make_filter(), msg("lần cuối t nhận coin từ m là 11/10"), mode="all", recent=recent)
+    assert "Trợ lý trả lời Thanh lần gần nhất cách đây 3 phút." in agent.classify_calls[-1]

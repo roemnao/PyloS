@@ -41,10 +41,13 @@ Nhiệm vụ: quyết định TIN MỚI có đang hỏi trợ lý, nhờ trợ l
 
 Trả "reply": true khi:
 - tin nói với trợ lý (gọi tên, xưng hô với trợ lý, ra lệnh cho trợ lý);
-- tin là câu hỏi/yêu cầu tiếp nối ngay sau khi trợ lý vừa trả lời đúng người đó.
+- tin là câu hỏi/yêu cầu tiếp nối ngay sau khi trợ lý vừa trả lời đúng người đó;
+- tin quote câu của trợ lý để hỏi, nhờ hoặc bắt bẻ chính nội dung đó ("là sao", "sai rồi, ý t là...").
 
 Trả "reply": false khi:
 - mọi người đang nói chuyện với nhau, hỏi nhau, tán gẫu, chào hỏi, cảm thán, đồng ý/cảm ơn;
+- tin quote câu của trợ lý nhưng nói với NGƯỜI KHÁC (gọi tên họ, "đọc cái này đi", "thấy chưa, t nói rồi mà");
+- chỉ có chữ "t", "m" mà trợ lý không vừa trả lời đúng người đó: hai chữ này không chứng minh họ đang nói với trợ lý;
 - không chắc tin có dành cho trợ lý hay không.
 
 Pylos có 2 nhân cách là Lila và Nox, hãy cho phép bot trả lời khi được gọi bằng các tên trên.
@@ -135,6 +138,22 @@ class MessageFilter:
         folded = fold(text)
         return any(re.search(rf"(?<!\w){re.escape(fold(name))}(?!\w)", folded) for name in self.names())
 
+    def quotes_bot(self, msg: IncomingMessage) -> bool:
+        self_id, _ = self.identity()
+        return bool(msg.quote is not None and self_id and msg.quote.owner_id == self_id)
+
+    def _reply_to_bot(self, msg: IncomingMessage, text: str) -> str | None:
+        """Phần chữ của tin trả lời tin bot mà "@Tên bot" ở đầu là thứ duy nhất nhắc tới bot; None nếu không phải."""
+        if not self.quotes_bot(msg):
+            return None
+        rest = self.strip_self_mention(text)
+        if rest == text or not rest:
+            return None
+        folded = fold(rest)
+        if any(re.search(rf"(?<!\w){re.escape(fold(name))}(?!\w)", folded) for name in self.names()):
+            return None  # gọi tên bot ngay trong câu: là gọi bot
+        return rest
+
     def strip_self_mention(self, text: str) -> str:
         _, self_name = self.identity()
         tag = f"@{self_name}" if self_name else ""
@@ -174,6 +193,17 @@ class MessageFilter:
         stripped = self.strip_trigger(text)
         if stripped is not None:
             return Decision(True, "rule", "bắt đầu bằng từ gọi bot", stripped)
+        ai_on = mode == MODE_ALL and self.settings.filter_ai and not over_budget
+        rest = self._reply_to_bot(msg, text)
+        if rest is not None and ai_on:
+            # Zalo tự chèn "@Tên bot" khi trả lời tin của bot: tag đó không chứng minh người ta đang nói với bot
+            # (có thể chỉ đưa câu của bot cho người khác xem) nên để AI xét.
+            if is_chatter(rest):
+                return Decision(False, "rule", "chỉ là cảm thán khi trả lời tin của bot")
+            decision = await self._ask_ai(msg, rest, recent, current_profile, want)
+            if decision.stage == "error":  # AI lỗi: giữ như trước, trả lời tin của bot là gọi bot
+                return Decision(True, "rule", "trả lời tin của bot (bộ lọc AI lỗi)", rest)
+            return decision
         if self.calls_bot(msg, text):
             return Decision(True, "rule", "@tag hoặc gọi tên bot", self.strip_self_mention(text))
         if is_chatter(text):
@@ -225,7 +255,26 @@ class MessageFilter:
             lines.append(f"[{who}] {str(record.get('text') or '')[:300]}")
         context = "\n".join(lines) or "(chưa có)"
         held = "" if current_profile is None else f"Hồ sơ đang giữ của cuộc trò chuyện: {current_profile or 'chưa có'}\n\n"
-        return f"{held}Ngữ cảnh gần đây trong nhóm:\n{context}\n\nTIN MỚI từ {msg.from_name}:\n{text[:1500]}"
+        quoted = ""
+        if msg.quote is not None:
+            who = "Trợ lý" if self.quotes_bot(msg) else msg.quote.name or "?"
+            quoted = f', đang quote tin của {who}: "{" ".join(msg.quote.text.split())[:300] or "(không có chữ)"}"'
+        return (f"{held}Ngữ cảnh gần đây trong nhóm:\n{context}\n\n{self._last_reply(msg, recent)}\n\n"
+                f"TIN MỚI từ {msg.from_name}{quoted}:\n{text[:1500]}")
+
+    @staticmethod
+    def _last_reply(msg: IncomingMessage, recent: list[dict[str, Any]]) -> str:
+        """Trợ lý vừa trả lời ai, cách đây bao lâu: để biết tin mới có thể là câu tiếp nối hay không."""
+        now = msg.date_ms or int(time.time() * 1000)
+        for index in range(len(recent) - 1, -1, -1):
+            if recent[index].get("role") != "model":
+                continue
+            minutes = max(0, now - int(recent[index].get("t") or 0)) // 60_000
+            asker = next((str(r.get("name") or "") for r in reversed(recent[:index])
+                          if r.get("role") == "user" and (r.get("filter") or {}).get("passed")), "")
+            to = f" trả lời {asker}" if asker else " nhắn"
+            return f"Trợ lý{to} lần gần nhất cách đây {minutes} phút."
+        return "Trợ lý không nhắn gì trong các tin gần đây."
 
     @staticmethod
     def _profile_of(data: dict[str, Any]) -> str:
