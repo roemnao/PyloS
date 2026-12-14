@@ -615,7 +615,7 @@ def create_app(ctx: AdminContext, port: int) -> FastAPI:
 
         return {"chat_id": chat_id, "date": day, "days": days, "total": len(entries), "calls": [
             {"id": i, **{k: e.get(k) for k in ("t", "kind", "model", "thinking", "ms", "tokens", "input_tokens",
-                                               "msg_id", "message", "error")},
+                                               "thinking_tokens", "output_tokens", "msg_id", "message", "error")},
              "output": last_text(e.get("output") or [])}
             for i, e in enumerate(entries[first:], first)
         ]}

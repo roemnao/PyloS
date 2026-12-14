@@ -803,13 +803,24 @@ function traceSystem(system) {
   });
 }
 
+// "input 8.200 · thinking 300 · output 120 · tổng 8.620". Lần gọi ghi trước khi tách chỉ có input và tổng.
+function traceTokens(call) {
+  const split = call.output_tokens !== undefined && call.output_tokens !== null;
+  return [
+    call.input_tokens !== undefined && call.input_tokens !== null ? `input ${num(call.input_tokens)}` : null,
+    split ? `thinking ${num(call.thinking_tokens)}` : null,
+    split ? `output ${num(call.output_tokens)}` : null,
+    `tổng ${num(call.tokens)} token`,
+  ].filter(Boolean).join(" · ");
+}
+
 function traceCall(chatId, day, call) {
   const body = h("div", { class: "trace-body" });
   let loaded = false;
   const details = h("details", { class: "trace-call" },
     h("summary", {},
       h("span", { class: `pill small ${call.error ? "off" : call.kind === "reply" ? "warn" : ""}`, text: TRACE_KINDS[call.kind] || call.kind }),
-      h("span", { class: "muted small", text: `${timeText(call.t)} · ${call.model}${call.thinking ? ` (${call.thinking})` : ""} · ${num(call.tokens)} token · ${num(call.ms)} ms` }),
+      h("span", { class: "muted small", text: `${timeText(call.t)} · ${call.model}${call.thinking ? ` (${call.thinking})` : ""} · ${traceTokens(call)} · ${num(call.ms)} ms` }),
       h("span", { class: "trace-out", text: call.error || call.output || "" })),
     body);
   details.addEventListener("toggle", async () => {

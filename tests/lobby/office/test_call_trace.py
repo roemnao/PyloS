@@ -31,6 +31,16 @@ def test_records_call_with_prompt_stored_once(tmp_path):
     assert call_trace.trace_days_of(hut) == ["14-12-2026"]
 
 
+def test_tokens_are_split_by_kind(tmp_path):
+    usage = SimpleNamespace(total_token_count=130, prompt_token_count=90, tool_use_prompt_token_count=10,
+                            thoughts_token_count=20, candidates_token_count=10)
+    trace_chat("g1")
+    _trace(tmp_path).record(kind="reply", model="m", system="", contents="a",
+                            response=SimpleNamespace(usage_metadata=usage, candidates=None, text="ok"))
+    entry = call_trace.read_day(tmp_path / "g1", "14-12-2026")[0]
+    assert [entry[k] for k in ("input_tokens", "thinking_tokens", "output_tokens", "tokens")] == [100, 20, 10, 130]
+
+
 def test_media_bytes_are_not_stored():
     content = types.Content(role="user", parts=[types.Part.from_bytes(data=b"x" * 10, mime_type="image/png")])
     turns = serialize_contents([content])
