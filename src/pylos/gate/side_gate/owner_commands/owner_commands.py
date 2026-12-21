@@ -65,6 +65,21 @@ def parse_command(text: str | None) -> ParsedCommand | None:
     return ParsedCommand(name, rest.strip().lower(), rest.strip())
 
 
+def parse_reply_command(text: str | None) -> ParsedCommand | None:
+    """Như parse_command, nhưng chịu được "@Tên ai đó" ở đầu: trả lời tin của người khác thì Zalo tự chèn @tag người đó."""
+    cmd = parse_command(text)
+    if cmd is not None or not text or not text.strip().startswith("@"):
+        return cmd
+    match = re.match(r"@(.+?)\s+(/\S.*)", text.strip(), re.DOTALL)
+    if match is None:
+        return None
+    # Tên Zalo viết hoa từng chữ: "@Hồ Vĩnh Trung /lệnh" mới là tag, "@Trung nhờ /mode" thì không.
+    words = match.group(1).split()
+    if len(words) > 6 or not all(w[0].isupper() or w[0].isdigit() for w in words):
+        return None
+    return parse_command(match.group(2))
+
+
 def describe_mode(mode: str, triggers: tuple[str, ...]) -> str:
     if mode == MODE_ALL:
         return "all (bộ lọc AI: trả lời khi được gọi hoặc khi AI thấy tin đang nhờ bot)"

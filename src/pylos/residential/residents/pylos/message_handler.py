@@ -13,7 +13,7 @@ from typing import Any, Protocol
 
 from pylos.residential.residents.filter.instructions import FilterInstructions, Profile
 from pylos.residential.residents.pylos import Agent, PromptBuilder, ToolContext, Turn
-from pylos.gate.side_gate.owner_commands.owner_commands import CommandHandler, parse_command
+from pylos.gate.side_gate.owner_commands.owner_commands import CommandHandler, parse_reply_command
 from pylos.lobby.dispatch.permissions.roles import LEADER, OWNER, role_of
 from pylos.lobby.dispatch.shared.config import Settings
 from pylos.gate.fence.speech_limit.message_filter import Decision, MessageFilter
@@ -246,8 +246,8 @@ class Bot:
         if not msg.is_group and msg.is_text and await self._maybe_link(msg):
             return
 
-        # Trả lời tin của bot trong nhóm thì Zalo tự chèn "@Tên bot" vào đầu: bỏ đi mới nhận ra lệnh.
-        cmd = parse_command(self.filter.strip_self_mention((msg.text or "").strip()))
+        # Trả lời tin trong nhóm thì Zalo tự chèn "@Tên người đó" vào đầu (bot hay người khác): bỏ đi mới nhận ra lệnh.
+        cmd = parse_reply_command(self.filter.strip_self_mention((msg.text or "").strip()))
         if cmd is not None:
             # Chưa đặt chủ bot thì chỉ cho /id để lấy ID. Owner dùng được ở mọi chat; người khác chỉ ở chat đã được phép
             # (ở chat chưa được phép bot im lặng như thường), và mỗi lệnh tự kiểm tra vai trò.
