@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pylos.gate.side_gate.owner_commands.owner_commands import parse_command
+from pylos.gate.side_gate.owner_commands.owner_commands import parse_command, parse_reply_command
 from pylos.gate.main_gate.zalo.reply_formatting import split_message, to_plain_text, utf16_len
 from pylos.gate.main_gate.zalo import parse_updates
 
@@ -30,6 +30,15 @@ def test_split_without_spaces_hard_cuts():
 
 def test_to_plain_text():
     assert to_plain_text("# A\n**b** __c__\n* d\n  - e") == "A\nb c\n• d\n  • e"
+
+
+def test_parse_reply_command_skips_leading_mention():
+    cmd = parse_reply_command('@Hồ Vĩnh Trung /evaluate filter explain "Lỗi A"')
+    assert cmd.name == "evaluate" and cmd.raw == 'filter explain "Lỗi A"'
+    assert parse_reply_command("/mode all").arg == "all"
+    assert parse_reply_command("@Trung hello /mode") is None
+    assert parse_reply_command("@Trung /bot hi") is None
+    assert parse_reply_command("hello /mode") is None
 
 
 def test_parse_command():
