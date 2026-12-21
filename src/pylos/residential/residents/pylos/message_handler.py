@@ -13,6 +13,7 @@ from typing import Any, Protocol
 
 from pylos.residential.residents.filter.instructions import FilterInstructions, Profile
 from pylos.residential.residents.pylos import Agent, PromptBuilder, ToolContext, Turn
+from pylos.gate.fence.speech_limit.conversation import addressees
 from pylos.gate.side_gate.owner_commands.owner_commands import CommandHandler, parse_reply_command
 from pylos.lobby.dispatch.permissions.roles import LEADER, OWNER, role_of
 from pylos.lobby.dispatch.shared.config import Settings
@@ -429,7 +430,8 @@ class Bot:
         # Đọc trước khi ghi tin mới: ngữ cảnh là các tin TRƯỚC tin đang xét.
         note = self._bare_call_note(msg.chat_id) if bare_call else ""
         self.memory.add_user(msg.chat_id, msg_id=msg.message_id, uid=msg.from_id, name=msg.from_name,
-                             text=msg.text, is_text=msg.is_text, decision=decision.as_record(), kind=msg.kind)
+                             text=msg.text, is_text=msg.is_text, decision=decision.as_record(), kind=msg.kind,
+                             to=addressees(msg))
         if msg.is_group:
             self.stats.incr("filter_pass" if decision.passed else "filter_block")
         log.debug("Lọc tin chat=%s: %s (%s) %s", msg.chat_id, decision.passed, decision.stage, decision.reason)

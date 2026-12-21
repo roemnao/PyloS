@@ -369,13 +369,17 @@ class MemoryDataStore:
             f.rewrite(head + records[len(head):][-self.keep:])  # cắt bớt tin nhưng giữ tóm tắt ở đầu
 
     def add_user(self, chat_id: str, *, msg_id: str | None, uid: str, name: str, text: str | None,
-                 is_text: bool, decision: dict[str, Any], kind: str = "") -> None:
-        """`kind`: photo | video | voice ... cho tin không phải chữ (rỗng: "other")."""
-        self._append(chat_id, {
+                 is_text: bool, decision: dict[str, Any], kind: str = "", to: list[str] | None = None) -> None:
+        """`kind`: photo | video | voice ... cho tin không phải chữ (rỗng: "other").
+        `to`: uid những người tin này nhắm tới (@tag, quote); dùng để biết ai đang nói chuyện với ai."""
+        record = {
             "t": now_ms(), "role": "user", "msg_id": msg_id, "uid": uid, "name": name,
             "type": "text" if is_text else (kind if kind and kind != "text" else "other"),
             "text": text or "", "filter": decision,
-        })
+        }
+        if to:
+            record["to"] = to
+        self._append(chat_id, record)
 
     def add_model(self, chat_id: str, text: str) -> None:
         self._append(chat_id, {"t": now_ms(), "role": "model", "text": text})

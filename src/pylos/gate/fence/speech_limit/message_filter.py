@@ -7,6 +7,7 @@ Các tầng, dừng ở tầng đầu tiên kết luận được:
   private       chat riêng                                      -> qua
   rule          /bot, @tag acc bot, gọi tên bot                 -> qua
   rule          không phải chữ, chỉ là cảm thán/emoji            -> không qua
+  rule          quote tin người khác, hoặc đang trao đổi với một người (conversation.py), không gọi bot -> không qua
   rule          chỉ @tag người khác (không gọi bot)              -> không qua
   mode_default  nhóm ở chế độ default: chỉ trả lời khi được gọi -> không qua
   budget        chế độ all nhưng hết hạn mức token ngày         -> không qua
@@ -22,10 +23,12 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from dataclasses import dataclass, replace
 from typing import Any, Callable
 
 from pylos.lobby.dispatch.shared.config import SHIFT_PROFILES, Settings
+from pylos.gate.fence.speech_limit.conversation import describe, talking_to_others
 from pylos.gate.fence.speech_limit.text_fold import fold
 from pylos.lobby.dispatch.shared.storage import MODE_ALL
 from pylos.gate.main_gate.zalo import IncomingMessage
@@ -47,6 +50,7 @@ Trả "reply": true khi:
 - người vừa hỏi trợ lý giờ giải thích cho nó ("để t kể m nghe...", nghĩa của một từ trợ lý không biết).
 
 Trả "reply": false khi:
+- tin thuộc cuộc trao đổi giữa hai người (mục "Những người đang nói chuyện với nhau") mà không gọi trợ lý: không chen vào;
 - mọi người đang nói chuyện với nhau, hỏi nhau, tán gẫu, chào hỏi, cảm thán, đồng ý/cảm ơn;
 - tin quote câu của trợ lý nhưng nói với NGƯỜI KHÁC (gọi tên họ, "đọc cái này đi", "thấy chưa, t nói rồi mà");
 - chỉ có chữ "t", "m" mà trợ lý không vừa trả lời đúng người đó: hai chữ này không chứng minh họ đang nói với trợ lý;
@@ -248,6 +252,9 @@ class MessageFilter:
             return Decision(True, "rule", "@tag hoặc gọi tên bot", self.strip_self_mention(text))
         if is_chatter(text):
             return Decision(False, "rule", "chỉ là cảm thán/biểu tượng")
+        busy = talking_to_others(msg, recent, self.identity()[0])
+        if busy:
+            return Decision(False, "rule", busy)
         if msg.mentions:
             # Đã biết không @tag bot (calls_bot ở trên): tin tag người khác, kể cả @All, là nói với họ.
             return Decision(False, "rule", "tag người khác, không gọi bot")
@@ -305,7 +312,9 @@ class MessageFilter:
         if msg.quote is not None:
             who = "Trợ lý" if self.quotes_bot(msg) else msg.quote.name or "?"
             quoted = f', đang quote tin của {who}: "{" ".join(msg.quote.text.split())[:300] or "(không có chữ)"}"'
-        return (f"{held}Ngữ cảnh gần đây trong nhóm:\n{context}\n\n{self._last_reply(msg, recent)}\n\n"
+        talking = describe(recent, msg.date_ms or int(time.time() * 1000), self.identity()[0])
+        talking = f"Những người đang nói chuyện với nhau (đừng chen vào):\n{talking}\n\n" if talking else ""
+        return (f"{held}Ngữ cảnh gần đây trong nhóm:\n{context}\n\n{talking}{self._last_reply(msg, recent)}\n\n"
                 f"TIN MỚI từ {msg.from_name}{quoted}:\n{text[:1500]}")
 
     @staticmethod
