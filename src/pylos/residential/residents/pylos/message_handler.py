@@ -13,7 +13,7 @@ from typing import Any, Protocol
 
 from pylos.residential.residents.filter.instructions import FilterInstructions, Profile
 from pylos.residential.residents.pylos import Agent, PromptBuilder, ToolContext, Turn
-from pylos.gate.fence.speech_limit.conversation import addressees
+from pylos.gate.fence.speech_limit.conversation import addressees, called_people, transcript
 from pylos.gate.side_gate.owner_commands.owner_commands import CommandHandler, parse_reply_command
 from pylos.lobby.dispatch.permissions.roles import LEADER, OWNER, role_of
 from pylos.lobby.dispatch.shared.config import Settings
@@ -36,7 +36,7 @@ from pylos.residential.residents.pylos.gemini_agent import MediaRef
 from pylos.gate.main_gate.zalo.reply_formatting import split_message, split_reply, to_plain_text
 from pylos.lobby.dispatch.clock.vietnam_time import now_ms
 from pylos.gate.main_gate.zalo import IncomingMessage, ZaloError, ZaloUnsupported, parse_updates
-from pylos.lobby.dispatch.shared.data_stores import DailyCounter, clip_words, memory_line
+from pylos.lobby.dispatch.shared.data_stores import DailyCounter, clip_words, memory_line, people_in
 from pylos.lobby.dispatch.shared.userdata_paths import EVALUATION_STATE_FILE, WEB_SEARCH_USAGE_FILE, BOT_STATUS_FILE, CHAT_ACTIVITY_FILE, DAILY_STATS_FILE, FAILED_REPLIES_FILE, GROUP_SETTINGS_FILE, PROCESSED_IDS_FILE, TOKEN_USAGE_FILE
 
 log = logging.getLogger(__name__)
@@ -52,6 +52,11 @@ BARE_CALL_NOTE = (
     "[Ghi chú của hệ thống: người này chỉ gọi bạn chứ không viết nội dung. Hãy dựa vào tin họ đang trả lời (nếu có) và "
     "các tin gần đây: có câu hỏi hay việc dở dang thì trả lời luôn, không thì đáp ngắn gọn, tự nhiên theo chuyện đang "
     "nói. Đừng lặp lại nguyên văn câu bạn đã nói.]"
+)
+CONVERSATION_LINES = 40  # số tin gần nhất dùng để biết ai đang nói chuyện với ai
+SCENE_TEXT = (
+    "Chuyện gần đây trong nhóm (\"[A → B]\" là A nói với B), chỉ để hiểu ngữ cảnh: đừng trả lời thay hay bình luận những "
+    "tin không gửi cho bạn, đừng gán lời người này cho người khác."
 )
 # Lời dặn chỉ gửi ở lượt này khi tin có vẻ đang giải thích một từ: model hay quên tự ghi nếu không được nhắc.
 TEACHING_NOTE = (
@@ -425,13 +430,15 @@ class Bot:
     async def _process(self, job: Job) -> None:
         msg = job.msg
         trace_message(msg.message_id or str(msg.date_ms or ""), f"{msg.from_name}: {msg.text or '[' + msg.kind + ']'}")
-        decision = await self._decide(msg)
+        members = await self._members(msg.chat_id) if msg.is_group else {}
+        decision = await self._decide(msg, members)
         bare_call = decision.passed and not decision.prompt
         # Đọc trước khi ghi tin mới: ngữ cảnh là các tin TRƯỚC tin đang xét.
         note = self._bare_call_note(msg.chat_id) if bare_call else ""
         self.memory.add_user(msg.chat_id, msg_id=msg.message_id, uid=msg.from_id, name=msg.from_name,
                              text=msg.text, is_text=msg.is_text, decision=decision.as_record(), kind=msg.kind,
-                             to=addressees(msg))
+                             to=addressees(msg, called_people(msg.text or "", self._people(msg.chat_id, members), msg.from_id)
+                                           if msg.is_group else ()))
         if msg.is_group:
             self.stats.incr("filter_pass" if decision.passed else "filter_block")
         log.debug("Lọc tin chat=%s: %s (%s) %s", msg.chat_id, decision.passed, decision.stage, decision.reason)
@@ -460,7 +467,31 @@ class Bot:
             if saved is None:
                 return
             prompt = f"{prompt}\n[Tệp đã nhận: {saved.name}]"
+        if msg.is_group and not bare_call:
+            note = self._scene_note(msg, members)
         await self._reply(msg, prompt, decision, media, note=note)
+
+    def _people(self, chat_id: str, members: dict[str, str]) -> dict[str, str]:
+        """{uid: tên} mọi người trong nhóm bot biết, không gồm chính bot."""
+        names = {**members, **people_in(self.memory.recent(chat_id, CONVERSATION_LINES))}
+        names.pop(self._self_identity()[0], None)
+        return names
+
+    def _scene_note(self, msg: IncomingMessage, members: dict[str, str]) -> str:
+        """Tin đang được quote và chuyện trong nhóm mà session không có (các tin không gửi cho bot), chỉ dùng cho lượt này."""
+        lines = []
+        self_id = self._self_identity()[0]
+        if msg.quote is not None:
+            who = "chính bạn" if msg.quote.owner_id == self_id else msg.quote.name or "người khác"
+            lines.append(f"{msg.from_name} đang trả lời tin của {who}: "
+                         f"\"{msg.quote.text[:QUOTE_CHARS] or '(tin không có chữ, bạn không xem được)'}\"")
+        count = self.settings.filter_context_lines
+        records = self.memory.recent(msg.chat_id, count + 1)[:-1] if count else []  # dòng cuối là chính tin này
+        if any(r.get("role") == "user" and not (r.get("filter") or {}).get("passed") for r in records):
+            lines.append(f"{SCENE_TEXT}\n{transcript(records, self._people(msg.chat_id, members), self_id)}")
+        if not lines:
+            return ""
+        return f"[Ghi chú của hệ thống: bạn đang trả lời {msg.from_name}.\n" + "\n".join(lines) + "]"
 
     def _bare_call_prompt(self, msg: IncomingMessage) -> str:
         """Nội dung cho tin chỉ @tag hoặc gõ từ gọi bot: kèm tin đang được trả lời, nếu có."""
@@ -480,7 +511,9 @@ class Bot:
 
     def _bare_call_note(self, chat_id: str) -> str:
         """Lời dặn và các tin gần đây, chỉ gửi cho AI ở lượt này (không ghi vào session)."""
-        lines = [memory_line(r, limit=300) for r in self.memory.recent(chat_id, self.settings.filter_context_lines)]
+        records = self.memory.recent(chat_id, self.settings.filter_context_lines)
+        names = people_in(records, self._self_identity()[0])
+        lines = [memory_line(r, limit=300, names=names) for r in records]
         return BARE_CALL_NOTE + ("\nCác tin gần đây:\n" + "\n".join(lines) if lines else "")
 
     DOC_UNSUPPORTED_REPLY = "Mình chỉ đọc được tệp .docx, .md và .txt thôi."
@@ -662,16 +695,18 @@ class Bot:
             return {}
         return {"model": held["model"], "thinking_level": held["thinking"], "fallbacks": tuple(held["fallbacks"])}
 
-    async def _decide(self, msg: IncomingMessage) -> Decision:
+    async def _decide(self, msg: IncomingMessage, members: dict[str, str] | None = None) -> Decision:
         try:
             decision = await self.filter.decide(
                 msg,
                 mode=self.groups.get(msg.chat_id).mode if msg.is_group else "",
                 over_budget=self._over_budget(),
                 # Đọc trước khi ghi tin mới: ngữ cảnh là các tin TRƯỚC tin đang xét.
-                recent=self.memory.recent(msg.chat_id, self.settings.filter_context_lines),
+                # Nhiều hơn số dòng đưa cho AI: luật "ai đang nói với ai" cần nhìn xa hơn.
+                recent=self.memory.recent(msg.chat_id, max(CONVERSATION_LINES, self.settings.filter_context_lines)),
                 current_profile=self.active_models.get(msg.chat_id).get("profile", ""),
                 shift=self._shift_allowed(msg.chat_id),
+                members=members,
             )
         except Exception as exc:  # noqa: BLE001 - lỗi bộ lọc: ghi lại, coi như không gọi bot
             log.exception("Bộ lọc lỗi ở chat %s", msg.chat_id)
@@ -692,9 +727,9 @@ class Bot:
             log.exception("Không lấy được thành viên nhóm %s", chat_id)
             return {}
 
-    async def _say(self, chat_id: str, text: str) -> None:
-        """Gửi và ghi vào memorydata (không vào session)."""
-        self.memory.add_model(chat_id, text)
+    async def _say(self, chat_id: str, text: str, to: str = "") -> None:
+        """Gửi và ghi vào memorydata (không vào session). `to`: uid người đang được trả lời."""
+        self.memory.add_model(chat_id, text, to)
         await self._send(chat_id, text)
 
     async def _reply(self, msg: IncomingMessage, prompt: str, decision: Decision | None = None,
@@ -749,7 +784,7 @@ class Bot:
         except Exception:
             log.exception("Agent lỗi ở chat %s", msg.chat_id)
             self.stats.incr("errors")
-            await self._say(msg.chat_id, ERROR_REPLY)
+            await self._say(msg.chat_id, ERROR_REPLY, to=msg.from_id)
             return
         self.usage.add(reply.tokens)
         self.stats.incr("tokens", reply.tokens)
@@ -771,7 +806,7 @@ class Bot:
         notes = (f"\n(đã gửi {sent_images} ảnh)" if sent_images else "") + \
                 (f"\n(đã gửi tệp: {', '.join(sent_files)})" if sent_files else "")
         self.history.append(msg.chat_id, "model", text + notes)
-        await self._say(msg.chat_id, text)
+        await self._say(msg.chat_id, text, to=msg.from_id)
 
         if msg.is_group and not was_over and self._over_budget():
             log.warning("Đã vượt hạn mức token ngày: %d", self.usage.used_today())

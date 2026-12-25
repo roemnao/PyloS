@@ -111,7 +111,7 @@ class Settings:
     filter_model: str = ""
     # Căn hộ của bot lọc: mọi .md/.txt trong đây là chỉ dẫn cho bộ lọc AI (thiếu thì dùng chỉ dẫn mặc định trong code)
     filter_workspace_dir: Path = Path(FILTER_WORKSPACE_REL)
-    filter_context_lines: int = 6
+    filter_context_lines: int = 15
     memorydata_keep: int = 5000
     evaluate_messages: int = 50  # /evaluate: số tin gần nhất bot đọc lại
     # Sang ngày mới: memorydata ngày cũ được tóm tắt trong tối đa N từ, đặt ở đầu file hôm nay, file cũ vào lost_memory/. 0 = không tóm tắt
@@ -272,7 +272,7 @@ class Settings:
             filter_ai=_bool(env, "FILTER_AI", True),
             filter_model=env.get("FILTER_MODEL", "").strip(),
             filter_workspace_dir=path("FILTER_WORKSPACE_DIR", FILTER_WORKSPACE_REL),
-            filter_context_lines=_int(env, "FILTER_CONTEXT_LINES", 6),
+            filter_context_lines=_int(env, "FILTER_CONTEXT_LINES", 15),
             memorydata_keep=_int(env, "MEMORYDATA_KEEP", 5000),
             evaluate_messages=_int(env, "EVALUATE_MESSAGES", 50, minimum=1),
             memory_summary_words=_int(env, "MEMORY_SUMMARY_WORDS", 300),

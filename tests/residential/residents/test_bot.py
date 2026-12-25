@@ -17,6 +17,11 @@ async def test_group_not_allowed_is_ignored(make_bot, zalo, agent):
     assert zalo.sent == [] and agent.calls == []
 
 
+def said(turn) -> str:
+    """Lời người dùng, bỏ ghi chú ngữ cảnh chỉ gửi kèm ở lượt đó."""
+    return turn.text.split("\n\n[Ghi chú của hệ thống")[0]
+
+
 async def test_owner_allow_then_default_mode_only_answers_trigger(make_bot, zalo, agent):
     bot = make_bot()
     await send(bot, event("/allow", from_id=OWNER))
@@ -29,7 +34,8 @@ async def test_owner_allow_then_default_mode_only_answers_trigger(make_bot, zalo
     await send(bot, event("/bot thủ đô Úc là gì?", name="Bình"))
     assert len(agent.calls) == 1
     _, turns, ctx = agent.calls[0]
-    assert turns[-1].text == "thủ đô Úc là gì?"
+    assert said(turns[-1]) == "thủ đô Úc là gì?"
+    assert "[An] chuyện phiếm không gọi ai" in turns[-1].text  # bot thấy chuyện quanh đó
     assert turns[-1].name == "Bình"
     assert ctx.chat_id == GROUP and not ctx.is_owner
     assert zalo.texts(GROUP)[-1] == "trả lời"
@@ -52,7 +58,7 @@ async def test_bare_trigger_lets_ai_answer_from_recent_messages(make_bot, zalo, 
     assert zalo.texts(GROUP) == ["trả lời"]
     # Lời dặn và ngữ cảnh chỉ dùng một lượt: session không lưu.
     await send(bot, event("/bot cảm ơn"))
-    assert [t.text for t in agent.calls[1][1]] == ["(gọi bạn, không viết gì thêm)", "trả lời", "cảm ơn"]
+    assert [said(t) for t in agent.calls[1][1]] == ["(gọi bạn, không viết gì thêm)", "trả lời", "cảm ơn"]
 
 
 async def test_bare_trigger_is_rate_limited(make_bot, zalo, agent):
@@ -70,7 +76,7 @@ async def test_mode_all_lets_ai_filter_decide(make_bot, agent):
     agent.filter_reply = True
     await send(bot, event("tin thường 1"))
     await send(bot, event("/bot tin có gọi"))
-    assert [c[1][-1].text for c in agent.calls] == ["tin thường 1", "tin có gọi"]
+    assert [said(c[1][-1]) for c in agent.calls] == ["tin thường 1", "tin có gọi"]
     assert len(agent.classify_calls) == 2  # tin /bot qua bằng quy tắc, không hỏi AI
 
 

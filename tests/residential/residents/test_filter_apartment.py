@@ -77,6 +77,6 @@ def test_shipped_soul_is_the_only_doc_and_covers_filter_and_profiles():
     workspace = FilterInstructions(PROJECT_ROOT / "src/pylos/residential/residents/filter/workspace")
     assert [name for name, _ in workspace.docs()] == ["SOUL.md"]
     text = workspace.text("Mèo")
-    assert '"Mèo"' in text and '{"reply": true' in text and "{names}" not in text
+    assert '"Mèo"' in text and '"reply": true' in text and '"to": "trợ lý"' in text and "{names}" not in text
     guide = workspace.shift_guide()
     assert all(f"`{name}`" in guide for name in SHIFT_PROFILES) and '"reply"' not in guide
