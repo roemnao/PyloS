@@ -7,6 +7,7 @@ import logging
 from typing import Any
 
 from pylos.lobby.dispatch.clock.vietnam_time import now_ms
+from pylos.lobby.dispatch.shared.data_stores import people_in
 from pylos.lobby.office.model_calls.call_trace import trace_chat, trace_message
 
 from . import experience
@@ -92,26 +93,39 @@ class SelfReviewer:
         self.bot.stats.incr("tokens", tokens)
         return data
 
-    async def _review(self, target: str, records: list[dict[str, Any]]) -> tuple[list[tuple[str, str]], int]:
-        """(lỗi model tìm được, số lỗi mới đã ghi)."""
+    def _names(self, records: list[dict[str, Any]]) -> dict[str, str]:
+        return people_in(records, self.bot._self_identity()[0])
+
+    async def _review(self, target: str, records: list[dict[str, Any]]) -> tuple[list[str], list[str]]:
+        """(phân tích các lỗi mới đã ghi, phân tích các lỗi do luật trong code: chỉ báo, không ghi)."""
         workspace, rules = self._workspace_and_rules(target)
-        system, content = experience.build_prompt(target, records, rules, experience.read_experience(workspace))
-        errors = experience.parse_errors(await self._ask(system, content))
-        return errors, experience.add_errors(workspace, errors) if errors else 0
+        names = self._names(records)
+        system, content = experience.build_prompt(target, records, rules, experience.read_experience(workspace), names)
+        found = experience.check_errors(target, records, await self._ask(system, content))
+        if found:  # xét lại từng lỗi trước khi ghi: ghi nhầm thì bot học sai
+            data = await self._ask(*experience.build_verify_prompt(target, records, found, rules, names))
+            kept = experience.confirmed(found, data)
+            log.info("Tự đánh giá %s: nêu %d lỗi, xác nhận %d", target, len(found), len(kept))
+            found = kept
+        added = [c.analysis for c in found if not c.by_rule and experience.add_errors(workspace, [(c.example, c.analysis)])]
+        return added, [c.analysis for c in found if c.by_rule]
 
     async def _manual(self, chat_id: str, target: str, records: list[dict[str, Any]]) -> None:
         trace_chat(chat_id)
         trace_message()
         try:
             async with self._locks[target]:
-                errors, added = await self._review(target, records)
+                added, by_rule = await self._review(target, records)
             self.state.mark_read(chat_id, target, int(records[-1].get("t") or 0))
-            log.info("Tự đánh giá %s ở chat %s: đọc %d tin, ghi %d lỗi mới", target, chat_id, len(records), added)
+            log.info("Tự đánh giá %s ở chat %s: đọc %d tin, ghi %d lỗi mới", target, chat_id, len(records), len(added))
             if added:
-                lines = "\n".join(f"{i}. {analysis}" for i, (_, analysis) in enumerate(errors, 1))
-                text = f"Đã ghi {added} lỗi mới vào experience.md ({target}):\n{lines}"
+                lines = "\n".join(f"{i}. {analysis}" for i, analysis in enumerate(added, 1))
+                text = f"Đã ghi {len(added)} lỗi mới vào experience.md ({target}):\n{lines}"
             else:
                 text = f"Đã xem lại {len(records)} tin ({target}): không thấy lỗi mới."
+            if by_rule:
+                text += ("\nLỗi do luật trong code, bộ lọc AI không tự sửa được (không ghi vào experience.md):\n"
+                         + "\n".join(f"- {analysis}" for analysis in by_rule))
         except experience.NothingToReview as exc:
             self.state.mark_read(chat_id, target, int(records[-1].get("t") or 0))
             text = f"Chưa đánh giá được: {exc}."
@@ -133,7 +147,8 @@ class SelfReviewer:
                 workspace, rules = self._workspace_and_rules(target)
                 try:
                     system, content = experience.build_explain_prompt(
-                        target, records, rules, explanation, quoted, recent=self.bot.settings.evaluate_messages)
+                        target, records, rules, explanation, quoted, recent=self.bot.settings.evaluate_messages,
+                        names=self._names(records))
                     found = experience.parse_errors(await self._ask(system, content))
                     entry = found[0] if found else None
                 except Exception:  # noqa: BLE001 - lời chủ bot không được mất vì AI lỗi
@@ -184,11 +199,11 @@ class SelfReviewer:
         async with self._locks[target]:
             records = self.bot.memory.since(chat_id, self.state.read_until(chat_id, target))
             read = added = 0
-            for batch in experience.batches(target, records):
+            for batch in experience.batches(target, records, self._names(records)):
                 if self.bot._over_budget():
                     return False
                 try:
-                    added += (await self._review(target, batch))[1]
+                    added += len((await self._review(target, batch))[0])
                 except experience.NothingToReview:
                     pass
                 except asyncio.CancelledError:

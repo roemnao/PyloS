@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from pylos.gate.fence.speech_limit.conversation import addressees, describe
+from pylos.gate.fence.speech_limit.conversation import addressees, called_people, describe, transcript
 from pylos.gate.fence.speech_limit.message_filter import MessageFilter
 from pylos.gate.main_gate.zalo.personal_account import to_incoming
 from pylos.lobby.dispatch.clock.vietnam_time import now_ms
@@ -136,3 +136,93 @@ async def test_implicit_dialogue_is_listed_for_the_ai(flt, agent):
     recent = [human("u2", "Bình", "mai đi đâu", ago_s=40), human("u3", "Chi", "Huế", ago_s=25), human("u2", "Bình", "ok", ago_s=10)]
     await decide(flt, msg("tối nay ăn gì", uid="u4", name="Dũng"), recent)
     assert "Bình <-> Chi" in agent.classify_calls[-1]
+
+
+PEOPLE = {"u1": "An", "u2": "Lê Văn Bình", "u3": "Phúc Xo", "u4": "Tuấn Anh", "u5": "Bot Máy hút bụi"}
+
+
+@pytest.mark.parametrize("text, uids", [
+    ("Bình ơi mai đi không", ["u2"]), ("mai đi không binh oi", ["u2"]), ("ê Phúc, xem này", ["u3"]), ("ê phúc", ["u3"]),
+    ("anh ơi cho hỏi", []), ("tuấn anh ơi", ["u4"]), ("Bình nói đúng mà", []), ("trời ơi", []), ("bình thường thôi", []),
+])
+def test_called_people_needs_a_clear_call(text, uids):
+    assert called_people(text, PEOPLE, "u1") == uids
+
+
+def passed(record):
+    record["filter"] = {"passed": True}
+    return record
+
+
+async def test_turning_from_the_bot_to_a_person_by_name(flt, agent):
+    agent.filter_reply = True
+    recent = [passed(human("u1", "An", "thủ đô Úc?", ago_s=30)), {**bot_reply(20), "to": ["u1"]}]
+    d = await flt.decide(msg("Bình ơi mai đi không"), mode="all", over_budget=False, recent=recent, members=PEOPLE)
+    assert (d.passed, d.stage) == (False, "rule") and "Bình" in d.reason
+    # Các tin sau đó, không tag ai, vẫn thuộc cuộc nói chuyện với Bình.
+    recent.append(human("u1", "An", "Bình ơi mai đi không", to=["u2"], ago_s=10))
+    assert not (await decide(flt, msg("sân cũ nha"), recent)).passed
+    assert not (await decide(flt, msg("ok mấy giờ", uid="u2", name="Lê Văn Bình"), recent)).passed
+    assert agent.classify_calls == []
+
+
+async def test_third_person_asking_the_bot_does_not_break_a_dialogue(flt, agent):
+    agent.filter_reply = True
+    recent = [human("u1", "An", "mai đi đâu", ago_s=60), human("u2", "Bình", "chưa biết", ago_s=50),
+              passed(human("u3", "Chi", "bot ơi mấy giờ rồi", ago_s=40)), {**bot_reply(30), "to": ["u3"]}]
+    d = await decide(flt, msg("đi Đà Lạt không"), recent)
+    assert (d.passed, d.stage) == (False, "rule") and "Bình" in d.reason
+
+
+async def test_being_called_while_talking_with_the_bot_is_left_to_the_ai(flt, agent):
+    agent.filter_reply = True
+    recent = [passed(human("u1", "An", "thủ đô Úc?", ago_s=30)), {**bot_reply(25), "to": ["u1"]},
+              human("u2", "Bình", "đi không", to=["u1"], ago_s=10)]
+    assert (await decide(flt, msg("còn New Zealand?"), recent)).stage == "ai"
+    sent = agent.classify_calls[-1]
+    assert "[An → trợ lý] thủ đô Úc?" in sent and "[Trợ lý → An] trả lời" in sent and "[Bình → An] đi không" in sent
+
+
+async def test_ai_saying_the_listener_is_a_person_overrides_reply_true(flt, agent):
+    async def classify(system, text, **_):
+        return {"to": "Bình", "reply": True, "reason": "x"}, 5
+    agent.classify = classify
+    d = await flt.decide(msg("đi, mấy giờ"), mode="all", over_budget=False, recent=[], members=PEOPLE)
+    assert not d.passed and d.as_record()["to"] == "Bình"
+    assert "[An → Bình?] đi" in transcript([{"role": "user", "uid": "u1", "name": "An", "text": "đi",
+                                             "filter": d.as_record()}], {}, ME)
+
+
+@pytest.mark.parametrize("text, asks_ai", [
+    ("con bot này ngu vãi", True), ("hỏi bot thử", True), ("ủa bot nó đâu rồi", True), ("bot nó hỏng rồi", True), ("thử hỏi bot", True),
+    ("bot ơi mai mấy giờ", False), ("bot mai mấy giờ thi", False), ("viết code cho t đi bot", False), ("@Roemnao là gì", False),
+])
+async def test_talking_about_the_bot_is_judged_but_calling_it_is_not(flt, agent, text, asks_ai):
+    agent.filter_reply = False
+    d = await decide(flt, msg(text))
+    assert (d.stage, d.passed) == (("ai", False) if asks_ai else ("rule", True))
+    if asks_ai:
+        assert "nhắc tên trợ lý" in agent.classify_calls[-1]
+        agent.filter_error = RuntimeError("down")
+        assert (await decide(flt, msg(text))).passed  # AI lỗi: giữ như trước, có tên là gọi
+        assert (await flt.decide(msg(text), mode="default", over_budget=False, recent=[])).passed
+
+
+async def test_a_member_whose_name_contains_the_bot_name_is_not_the_bot(flt):
+    d = await flt.decide(msg("@Bot Máy hút bụi dậy chưa", mentions=["u5"]), mode="all", over_budget=False, recent=[], members=PEOPLE)
+    assert not d.passed
+
+
+async def test_prompt_warns_when_the_message_was_sent_before_the_answer_appeared(flt, agent):
+    recent = [passed(human("u1", "An", "thủ đô Úc?", ago_s=30)), {**bot_reply(-5), "to": ["u1"]}]
+    await decide(flt, msg("ủa đâu rồi"), recent)
+    assert "TRƯỚC khi câu trả lời đó hiện ra" in agent.classify_calls[-1]
+
+
+async def test_prompt_points_at_the_line_right_before_and_at_member_names(flt, agent):
+    recent = [passed(human("u1", "An", "thủ đô Úc?", ago_s=30)), {**bot_reply(25), "to": ["u1"]}, human("u2", "Bình", "đi không")]
+    await flt.decide(msg("đi, rủ Phúc Xo luôn"), mode="all", over_budget=False, recent=recent, members=PEOPLE)
+    sent = agent.classify_calls[-1]
+    assert "Tin ngay trước tin mới là của Bình" in sent and "trùng tên thành viên Phúc Xo" in sent
+    await decide(flt, msg("còn New Zealand?"), recent[:2])
+    assert "Tin ngay trước" not in agent.classify_calls[-1] and "trùng tên" not in agent.classify_calls[-1]

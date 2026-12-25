@@ -99,7 +99,7 @@ def parse_profiles(text: str) -> dict[str, Profile]:
 # Ghi chú <!-- ... --> trong file là cho người đọc, không đưa vào chỉ dẫn.
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
 DOC_SUFFIXES = {".md", ".txt"}
-MAX_CHARS = 20_000  # tổng chỉ dẫn; quá thì bỏ phần sau và ghi cảnh báo
+MAX_CHARS = 30_000  # tổng chỉ dẫn; quá thì bỏ phần sau và ghi cảnh báo
 
 
 class FilterInstructions:

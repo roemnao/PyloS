@@ -9,10 +9,14 @@ from pylos.residential.residents.filter.instructions import FilterInstructions
 from pylos.residential.residents.pylos import PromptBuilder
 
 
-def reviewer(agent, errors: list[dict[str, str]]):
+def reviewer(agent, errors: list[dict[str, Any]], verdicts: list[dict[str, Any]] | None = None):
+    """`verdicts`: kết quả bước xét lại (mặc định xác nhận mọi lỗi, giữ phân tích). `calls` chỉ gồm lượt tìm lỗi."""
     calls: list[tuple[str, str]] = []
 
     async def review(system: str, text: str, **_: Any) -> tuple[dict[str, Any], int]:
+        if '"results"' in system:
+            agent.verify_calls = [*getattr(agent, "verify_calls", []), text]
+            return {"results": [{"id": i + 1, "wrong": True} for i in range(9)] if verdicts is None else verdicts}, 5
         calls.append((system, text))
         return {"errors": errors}, 20
 
@@ -27,7 +31,7 @@ async def say(bot, text: str, **kw: Any) -> None:
 
 async def test_evaluate_main_writes_experience_and_prompt_reads_it(make_bot, zalo, agent):
     bot = make_bot(EVALUATE_MESSAGES="3")
-    calls = reviewer(agent, [{"example": "An: 1+1? Bot: 3", "analysis": "Tính sai, lần sau tính lại."}])
+    calls = reviewer(agent, [{"line": 2, "example": "An: 1+1? Bot: 3", "analysis": "Tính sai, lần sau tính lại."}])
     bot.groups.set_allowed(GROUP, True)
     await say(bot, "/bot tin rất cũ")
     await say(bot, "/bot 1+1?")
@@ -48,14 +52,15 @@ async def test_evaluate_main_writes_experience_and_prompt_reads_it(make_bot, zal
 
 async def test_evaluate_filter_uses_decisions_and_own_workspace(make_bot, zalo, agent):
     bot = make_bot()
-    calls = reviewer(agent, [{"example": "Hai người nói chuyện, bot chen vào", "analysis": "Không chen vào."}])
+    calls = reviewer(agent, [{"line": "#1", "example": "Người A hỏi mà bot im", "analysis": "Lần sau trả lời."}])
     bot.groups.set_allowed(GROUP, True)
     bot.groups.set_mode(GROUP, "all")
     await say(bot, "tối nay đi đâu")
     await say(bot, "/evaluate filter", from_id=OWNER)
 
     assert "[bộ lọc: bỏ qua, tầng ai" in calls[0][1]
-    assert (bot.settings.filter_workspace_dir / "experience.md").is_file()
+    saved = (bot.settings.filter_workspace_dir / "experience.md").read_text(encoding="utf-8")
+    assert "- Phân tích: Đáng lẽ phải trả lời: Lần sau trả lời." in saved  # chiều lỗi lấy từ quyết định đã ghi
     assert not (bot.settings.workspace_dir / "experience.md").exists()
 
 
@@ -108,7 +113,7 @@ HOUR = 3_600_000
 
 async def test_adapt_runs_silently_on_schedule_and_reads_only_new_messages(make_bot, zalo, agent):
     bot = make_bot()
-    calls = reviewer(agent, [{"example": "e", "analysis": "a"}])
+    calls = reviewer(agent, [{"line": 2, "example": "e", "analysis": "a"}])
     bot.groups.set_allowed(GROUP, True)
     await say(bot, "/bot tin trước khi bật")
     await say(bot, "/adapt high", from_id=OWNER)
@@ -222,3 +227,69 @@ def test_filter_prompts_cover_missed_replies_as_well_as_intrusions():
         assert "Đáng lẽ phải trả lời:" in system and "Đáng lẽ phải im:" in system
     assert "đừng mặc định là trợ lý đã trả lời thừa" in explain
     assert "Đáng lẽ" not in experience.build_explain_prompt("main", records, "", "x")[0]
+
+
+def row(uid, name, text, *, passed=False, stage="ai", to=(), t=0, reason=""):
+    return {"role": "user", "uid": uid, "name": name, "text": text, "t": t * 1000, "to": list(to),
+            "filter": {"passed": passed, "stage": stage, "reason": reason}}
+
+
+def test_review_transcript_is_numbered_and_says_who_talks_to_whom():
+    records = [row("u1", "An", "thủ đô Úc?", passed=True), {"role": "model", "text": "Canberra", "t": 1, "to": ["u1"]},
+               row("u2", "Bình", "đi đá banh ko", to=["u1"])]
+    _, content = experience.build_prompt("filter", records, "", "")
+    assert "An → trợ lý?: thủ đô Úc?" in content and "Trợ lý → An: Canberra" in content and "Bình → An: đi đá banh" in content
+    assert "\n#1 [" in content and "\n#3 [" in content
+
+
+def test_errors_that_do_not_match_the_chat_are_dropped():
+    records = [row("u1", "An", "a", passed=True), row("u1", "An", "b"), {"role": "model", "text": "c", "t": 0},
+               row("u1", "An", "d", stage="rule"), row("u1", "An", "e", stage="mode_default")]
+    def found(target, **error):
+        return experience.check_errors(target, records, {"errors": [{"example": "x", "analysis": "y", **error}]})
+    assert not found("filter") and not found("filter", line=99) and not found("filter", line=3)
+    assert not found("filter", line=1, analysis="Đáng lẽ phải trả lời: y")  # tin này đã được cho qua
+    assert found("filter", line=1)[0].analysis == "Đáng lẽ phải im: y"
+    assert found("filter", line=2)[0].analysis == "Đáng lẽ phải trả lời: y"
+    assert found("filter", line=4)[0].by_rule and not found("filter", line=5)
+    assert found("main", line=3) and not found("main", line=1)
+
+
+def test_suspects_point_at_missed_calls_switches_and_complaints():
+    records = [row("u1", "An", "còn New Zealand?", t=0), row("u1", "An", "bot ơi còn New Zealand?", passed=True, stage="rule", t=20),
+               {"role": "model", "text": "Wellington", "t": 25_000}, row("u1", "An", "đi, mấy giờ", passed=True, t=40),
+               {"role": "model", "text": "Giờ gì?", "t": 45_000}, row("u1", "An", "ai hỏi m", to=["u2"], t=60)]
+    assert [i for i, _ in experience.suspects("filter", records)] == [0, 3]
+    assert [i for i, _ in experience.suspects("main", records)] == [4]
+
+
+def test_suspects_check_the_line_right_before_each_ai_decision():
+    bot_line = {"role": "model", "text": "Canberra", "t": 5_000, "to": ["u1"]}
+    records = [bot_line, row("u1", "An", "còn New Zealand?", t=10), row("u2", "Bình", "đá banh ko", t=20),
+               row("u1", "An", "đi, mấy giờ", passed=True, t=30)]
+    assert [i for i, _ in experience.suspects("filter", records)] == [1, 3]
+
+
+async def test_second_look_drops_wrong_findings_and_fixes_the_reason(make_bot, zalo, agent):
+    bot = make_bot()
+    bot.groups.set_allowed(GROUP, True)
+    errors = [{"line": 2, "example": "một", "analysis": "lý do sai"}, {"line": 4, "example": "hai", "analysis": "oan"}]
+    reviewer(agent, errors, [{"id": 1, "wrong": True, "analysis": "Nhầm người nghe."}, {"id": 2, "wrong": False}])
+    await say(bot, "/bot câu một")
+    await say(bot, "/bot câu hai")
+    await say(bot, "/evaluate main", from_id=OWNER)
+    saved = (bot.settings.workspace_dir / "experience.md").read_text(encoding="utf-8")
+    assert "Nhầm người nghe." in saved and "lý do sai" not in saved and "oan" not in saved
+    assert "Đã ghi 1 lỗi mới" in zalo.texts(GROUP)[-1] and "câu một" in agent.verify_calls[0]
+
+
+async def test_rule_mistakes_are_reported_but_not_written(make_bot, zalo, agent):
+    bot = make_bot()
+    bot.groups.set_allowed(GROUP, True)
+    bot.groups.set_mode(GROUP, "all")
+    reviewer(agent, [{"line": 2, "example": "x", "analysis": "Luật chặn nhầm."}])
+    await say(bot, "tối nay đi đâu")
+    await say(bot, "haha")
+    await say(bot, "/evaluate filter", from_id=OWNER)
+    assert not (bot.settings.filter_workspace_dir / "experience.md").exists()
+    assert "luật trong code" in zalo.texts(GROUP)[-1] and "Luật chặn nhầm." in zalo.texts(GROUP)[-1]

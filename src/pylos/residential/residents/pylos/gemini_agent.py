@@ -479,10 +479,10 @@ class GeminiAgent:
         config = self._types.GenerateContentConfig(
             system_instruction=system,
             temperature=0.2,
-            max_output_tokens=8192,  # tính cả token "suy nghĩ"
+            max_output_tokens=16384,  # tính cả token "suy nghĩ"
             response_mime_type="application/json",
         )
-        response, _ = await self._generate_any(text, config, self.chain(model), level="low", kind="review")
+        response, _ = await self._generate_any(text, config, self.chain(model), level="medium", kind="review")
         return _classify_json(response), _usage_tokens(response)
 
     async def classify(self, system: str, text: str, *, model: str | None = None,

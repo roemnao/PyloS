@@ -290,10 +290,36 @@ def clip_words(text: str, max_words: int) -> str:
     return " ".join(words[:max_words]) + "…"
 
 
-def memory_line(record: dict[str, Any], bot: str = "Trợ lý", limit: int = 500) -> str:
-    """Một tin memorydata thành dòng "[dd/mm HH:MM] Tên: nội dung" (cho tool doc_memorydata và bản tóm tắt)."""
+def people_in(records: list[dict[str, Any]], self_id: str = "") -> dict[str, str]:
+    """{uid: tên} những người có tin trong `records`; kèm chính bot (`self_id`) dưới tên "trợ lý"."""
+    names = {str(r["uid"]): str(r.get("name") or r["uid"]) for r in records if r.get("role") == "user" and r.get("uid")}
+    if self_id:
+        names[self_id] = "trợ lý"
+    return names
+
+
+def aimed_at(record: dict[str, Any], names: dict[str, str]) -> str:
+    """Tin này nói với ai, để viết "A → B"; rỗng nếu không rõ. Tên kèm "?" là bộ lọc AI đoán, không phải tag/quote/gọi tên."""
+    targets = [names.get(str(u), "người khác") for u in record.get("to") or []]
+    if targets:
+        return ", ".join(dict.fromkeys(targets))
+    if record.get("role") == "model":
+        return ""
+    decision = record.get("filter") or {}
+    if decision.get("passed"):
+        return "trợ lý?" if decision.get("stage") == "ai" else "trợ lý"
+    return f"{decision['to']}?" if decision.get("to") else ""
+
+
+def memory_line(record: dict[str, Any], bot: str = "Trợ lý", limit: int = 500, names: dict[str, str] | None = None) -> str:
+    """Một tin memorydata thành dòng "[dd/mm HH:MM] Tên: nội dung" (cho tool doc_memorydata và bản tóm tắt).
+
+    Có `names` ({uid: tên}) thì ghi cả người nghe: "Tên → Người nghe: nội dung"."""
     when = datetime.fromtimestamp(int(record.get("t") or 0) / 1000, VN_TZ).strftime("%d/%m %H:%M")
     who = bot if record.get("role") == "model" else str(record.get("name") or "?")
+    target = aimed_at(record, names) if names is not None else ""
+    if target:
+        who = f"{who} → {target}"
     kind = record.get("type", "text")
     if kind == "text":
         text = str(record.get("text") or "")
@@ -371,7 +397,7 @@ class MemoryDataStore:
     def add_user(self, chat_id: str, *, msg_id: str | None, uid: str, name: str, text: str | None,
                  is_text: bool, decision: dict[str, Any], kind: str = "", to: list[str] | None = None) -> None:
         """`kind`: photo | video | voice ... cho tin không phải chữ (rỗng: "other").
-        `to`: uid những người tin này nhắm tới (@tag, quote); dùng để biết ai đang nói chuyện với ai."""
+        `to`: uid những người tin này nhắm tới (@tag, quote, gọi tên); dùng để biết ai đang nói chuyện với ai."""
         record = {
             "t": now_ms(), "role": "user", "msg_id": msg_id, "uid": uid, "name": name,
             "type": "text" if is_text else (kind if kind and kind != "text" else "other"),
@@ -381,8 +407,12 @@ class MemoryDataStore:
             record["to"] = to
         self._append(chat_id, record)
 
-    def add_model(self, chat_id: str, text: str) -> None:
-        self._append(chat_id, {"t": now_ms(), "role": "model", "text": text})
+    def add_model(self, chat_id: str, text: str, to: str = "") -> None:
+        """`to`: uid người mà câu này trả lời."""
+        record: dict[str, Any] = {"t": now_ms(), "role": "model", "text": text}
+        if to:
+            record["to"] = [to]
+        self._append(chat_id, record)
 
     def recent(self, chat_id: str, n: int) -> list[dict[str, Any]]:
         """`n` tin gần nhất (không gồm dòng tóm tắt): file hôm nay, thiếu thì đọc thêm file ngày cũ chưa cất."""
