@@ -24,6 +24,10 @@ ROLLBACK_FILE = "rollback_state.json"     # có file này = đang giữ ở bả
 HOLD_BRANCH = "rollback-hold"
 # Thư viện của ứng dụng quản lý + chế độ acc Zalo cá nhân (xem pyproject.toml)
 EXTRAS = "desktop,personal"
+# Toà bản đồ: graphify vẽ lại các file ở đây sau mỗi commit / pull, nên máy chạy từ mã nguồn luôn có thay đổi chưa commit và
+# git từ chối nhận code mới. Hai file viết tay thì không bao giờ được bỏ.
+MAP_DIR = "src/pylos/lobby/atlas"
+MAP_HANDWRITTEN = ("city.md", "regions.json")
 
 
 class UpdateError(Exception):
@@ -65,6 +69,15 @@ def _run(*args: str, timeout: float = 120) -> str:
 
 def _git(*args: str, timeout: float = 120) -> str:
     return _run("git", *args, timeout=timeout)
+
+
+def _drop_map_changes() -> None:
+    """Bỏ thay đổi ở các file bản đồ tự sinh (graphify vẽ lại được) để git nhận được code mới. Không đụng file nào khác."""
+    keep = {f"{MAP_DIR}/{name}" for name in MAP_HANDWRITTEN}
+    changed = [p for p in _git("diff", "--name-only", "HEAD", "--", MAP_DIR).splitlines() if p not in keep]
+    if changed:
+        log.info("Bỏ thay đổi ở %d file bản đồ tự sinh trước khi đổi bản code", len(changed))
+        _git("checkout", "-q", "HEAD", "--", *changed)
 
 
 def pending_commits() -> int:
@@ -126,6 +139,8 @@ def update() -> UpdateResult:
     if held:
         raise UpdateError("Đang giữ ở bản tốt sau khi quay về. Chạy `python -m bot rollback --resume` để nhận code mới.")
     old = _git("rev-parse", "HEAD")
+    if pending_commits():  # không có gì mới thì giữ bản đồ vừa vẽ ở máy
+        _drop_map_changes()
     _git("pull", "--ff-only", timeout=180)
     new = _git("rev-parse", "HEAD")
     if old == new:
@@ -188,6 +203,7 @@ def rollback(system_dir: Path) -> UpdateResult:
     if old == good:
         return UpdateResult(False, f"Đã ở bản tốt {good[:7]}.", old, good)
     branch = _git("branch", "--show-current")
+    _drop_map_changes()
     _git("checkout", "-q", "-B", HOLD_BRANCH, good)
     if "pyproject.toml" in _git("diff", "--name-only", old, good).splitlines():
         try:
@@ -211,6 +227,7 @@ def resume(system_dir: Path) -> UpdateResult:
     if not state:
         return UpdateResult(False, "Không ở trạng thái giữ bản tốt.")
     old = _git("rev-parse", "HEAD")
+    _drop_map_changes()
     _git("checkout", "-q", state.get("branch") or "main")
     (system_dir / ROLLBACK_FILE).unlink(missing_ok=True)
     result = update()
