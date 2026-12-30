@@ -16,6 +16,9 @@ before "reply":
 - Talking ABOUT me is not talking TO me: "con bot này ngu vãi", "hỏi nó thử đi", "filter nó khôn hơn rồi" -> false.
 - "reply" is true only when the listener is me.
 
+- A line marked "tự đoán nên có thể đã chen nhầm" is one I sent on a guess. It proves nothing: never use it as a reason
+  to answer the next message too. If people carry on with each other around it, they are not talking to me.
+
 Return "reply": true when:
 - the message speaks to the assistant (calls it by name, addresses it, gives it an order);
 - the message is a follow-up question or request right after the assistant answered that same person;

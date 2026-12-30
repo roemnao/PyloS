@@ -135,6 +135,17 @@ async def _run(settings: Settings) -> int:
     flag.unlink(missing_ok=True)  # cờ cũ còn sót lại không được làm bot tắt ngay khi vừa bật
     stopping = False
 
+    # Nhóm chat của các agent: vòng lặp điều phối, và tool goi_agent để agent nhờ nhau
+    from pylos.lobby.dispatch.registry.agent_registry import MAIN_ID
+    from pylos.lobby.office.agent_tools import call_agent
+    from pylos.residential.common_room.chat_room.chat_room import ChatRoom
+
+    bot.room = ChatRoom(bot, tools)
+    call_agent.configure(lambda: bool(bot.room.colleagues(MAIN_ID)))
+    if call_agent.TOOLS[0].name not in bot.tool_names:
+        bot.tool_names.append(call_agent.TOOLS[0].name)
+    background.append(asyncio.create_task(bot.room.run(background_stop), name="agents-room"))
+
     # /adapt: tự đánh giá ngầm theo lịch của từng chat
     background.append(asyncio.create_task(bot.reviewer.run_schedule(background_stop), name="self-review"))
 

@@ -34,7 +34,9 @@ from pylos.lobby.dispatch.handover import handover, handover_job
 from pylos.management.owner.admin_web import google_login
 from pylos.management.owner.admin_web.google_login import TTL_SECONDS, PendingLogins
 from pylos.management.owner.admin_web.admin_sessions import AdminDevices, AdminSessions
-from pylos.management.owner.admin_web import settings_file
+from pylos.management.owner.admin_web import agents_api, settings_file
+from pylos.lobby.dispatch.registry.agent_registry import SOUL_FILE, AgentRegistry
+from pylos.residential.common_room.chat_room.room_store import ROOM_ID
 from pylos.lobby.office.model_calls import ModelCalls, call_trace, settings_lookup
 from pylos.residential.residents.pylos import EchoAgent, GeminiAgent, PromptBuilder, ToolContext, Turn, discover
 from pylos.lobby.dispatch.shared.config import ConfigError, Settings
@@ -595,7 +597,8 @@ def create_app(ctx: AdminContext, port: int) -> FastAPI:
             for hut in settings.huts_dir.iterdir():
                 days = call_trace.trace_days_of(hut) if hut.is_dir() else []
                 if days:
-                    label = groups.get(hut.name).label or _private_name(activity.get(hut.name) or {})
+                    label = "Nhóm agent" if hut.name == ROOM_ID else (
+                        groups.get(hut.name).label or _private_name(activity.get(hut.name) or {}))
                     newest = (hut / call_trace.trace_name(call_trace.trace_day(f"gemini_trace_{days[0]}.jsonl"))).stat()
                     chats.append({"chat_id": hut.name, "label": label, "days": days, "last": newest.st_mtime})
         chats.sort(key=lambda c: c["last"], reverse=True)
@@ -629,16 +632,28 @@ def create_app(ctx: AdminContext, port: int) -> FastAPI:
         entry = entries[index]
         return {**entry, "system": call_trace.read_system(hut, str(entry.get("system_sha") or ""))}
 
+    agents_api.register(app, ctx)  # trang Agent và Nhóm agent
+
     # ---------- chỉ dẫn (workspace .md) ----------
 
     def _workspace_files(settings: Settings) -> dict[str, Path]:
-        """id -> file được xem/sửa: SYSTEM, MEMORY, rồi mọi .md trong workspace của bot (main/...) và bot lọc (filter/...).
+        """id -> file được xem/sửa: SYSTEM, MEMORY, rồi mọi .md trong workspace của bot (main/...), bot lọc
+        (filter/...) và từng agent khác (agents/<id>/...).
 
         Đường dẫn chỉ lấy từ danh sách này, không ghép từ dữ liệu người gửi lên."""
         files = {name: (settings.system_file if name == "SYSTEM" else settings.workspace_dir / file)
                  for name, file in WORKSPACE_FILES.items()}
         known = {p.resolve() for p in files.values()}
-        for bot, root in (("main", settings.workspace_dir), ("filter", settings.filter_workspace_dir)):
+        roots = [("main", settings.workspace_dir), ("filter", settings.filter_workspace_dir)]
+        registry = AgentRegistry(settings)
+        for agent in registry.all():
+            if not agent.main:
+                root = registry.workspace(agent.id)
+                roots.append((f"agents/{agent.id}", root))
+        for bot, root in roots:
+            if bot.startswith("agents/"):
+                files[f"{bot}/{SOUL_FILE}"] = root / SOUL_FILE  # chưa có file thì vẫn tạo được từ trang Agent
+                known.add((root / SOUL_FILE).resolve())
             if not root.is_dir():
                 continue
             for path in sorted(root.rglob("*"), key=lambda p: p.relative_to(root).as_posix().lower()):

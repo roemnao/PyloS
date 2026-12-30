@@ -4,6 +4,7 @@ Gói là một file zip gồm:
   data/...                   toàn bộ Settings.data_dir (cài đặt nhóm, thống kê...)
   huts/...                   toàn bộ Settings.huts_dir (túp lều: memorydata, session của từng người / nhóm)
   workspace/...              Settings.workspace_dir, chỉ khi nó nằm ngoài data_dir
+  agents/<id>/...            căn hộ (SOUL.md...) của các agent khác đang có trong sổ agent
   filter_workspace/experience.md   lỗi cũ của bot lọc (/evaluate filter); tài liệu khác của bot lọc đi theo git
   system/processed_message_ids.txt   id tin đã xử lý, để bên nhận không trả lời lại tin cũ
   session/zalo_login_session.json    phiên acc Zalo cá nhân (nếu có)
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import socket
 import time
@@ -24,6 +26,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from pylos.lobby.dispatch.registry.agent_registry import MAIN_ID, RESERVED_IDS, AgentRegistry
 from pylos.lobby.dispatch.shared.config import Settings
 from pylos.lobby.dispatch.clock.vietnam_time import now_ms, now_vn
 from pylos.gate.side_gate.vps import bot_process
@@ -76,6 +79,11 @@ def _sources(settings: Settings) -> list[tuple[str, Path]]:
     items += [(f"huts/{p.relative_to(settings.huts_dir).as_posix()}", p) for p in _tree(settings.huts_dir)]
     if _workspace_outside_data(settings):
         items += [(f"workspace/{p.relative_to(settings.workspace_dir).as_posix()}", p) for p in _tree(settings.workspace_dir)]
+    registry = AgentRegistry(settings)
+    for agent in registry.all():
+        if not agent.main:
+            root = registry.workspace(agent.id)
+            items += [(f"agents/{agent.id}/{p.relative_to(root).as_posix()}", p) for p in _tree(root)]
     experience = settings.filter_workspace_dir / EXPERIENCE_NAME
     if experience.is_file():
         items.append((FILTER_EXPERIENCE_ARC, experience))
@@ -125,6 +133,9 @@ def _target(settings: Settings, arc: str) -> Path | None:
         root = settings.huts_dir
     elif len(parts) >= 2 and parts[0] == "workspace" and _workspace_outside_data(settings):
         root = settings.workspace_dir
+    elif (len(parts) >= 3 and parts[0] == "agents" and re.fullmatch(r"[a-z][a-z0-9_]{0,31}", parts[1])
+          and parts[1] != MAIN_ID and parts[1] not in RESERVED_IDS):
+        root, parts = settings.residents_dir / parts[1] / "workspace", parts[1:]
     else:
         return None
     if any(p in SKIP_DIRS for p in parts[1:-1]) or parts[-1].endswith(SKIP_SUFFIXES):

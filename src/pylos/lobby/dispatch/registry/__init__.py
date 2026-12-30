@@ -1,1 +1,1 @@
-"""registry: which bots exist, which are running or asleep"""
+"""registry: which agents exist, which are on, what each may use (agent_registry.py)"""

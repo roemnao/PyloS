@@ -133,6 +133,20 @@ def test_filter_experience_travels_like_memory(tmp_path, clean_env, running):
     assert not (dst.filter_workspace_dir / "experience.md").exists()
 
 
+def test_agents_and_their_personas_travel(tmp_path, clean_env, running):
+    from pylos.lobby.dispatch.registry.agent_registry import AgentRegistry
+
+    _, src = make_side(tmp_path / "a", LOCAL_TOKEN)
+    _, dst = make_side(tmp_path / "b", VPS_TOKEN)
+    AgentRegistry(src).create(name="Na", role="viết lách", soul="Tôi là Na")
+    bundle = tmp_path / "bundle.zip"
+    handover.export_bundle(src, bundle)
+    handover.import_bundle(dst, bundle)
+    assert AgentRegistry(dst).get("na").role == "viết lách" and AgentRegistry(dst).soul("na").strip() == "Tôi là Na"
+    for bad in ("agents/pylos/SOUL.md", "agents/filter/SOUL.md", "agents/Na/SOUL.md", "agents/na", "agents/../x/SOUL.md"):
+        assert handover._target(dst, bad) is None, bad
+
+
 def test_import_refused_while_bot_running(tmp_path, clean_env, running):
     _, src = make_side(tmp_path / "a", LOCAL_TOKEN)
     _, dst = make_side(tmp_path / "b", VPS_TOKEN)

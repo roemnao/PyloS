@@ -11,6 +11,7 @@ log = logging.getLogger(__name__)
 
 EXPERIENCE_NAME = "experience.md"  # lỗi cũ do /evaluate filter ghi; luôn đứng cuối
 SHIFT_DOC = "SOUL.md"  # trong căn hộ: bảng hồ sơ (profile -> model, thinking, dự phòng) và cách nhận biết loại việc
+COORDINATOR_DOC = "COORDINATOR.md"  # chỉ dẫn khi điều phối nhóm agent; không phải luật lọc tin Zalo nên docs() bỏ qua
 SHIFT_HEADING = "# Model shift"  # từ mục này tới hết file: phần dùng khi chỉ hỏi loại việc
 PROFILE_NAMES = ("routine", "reflective", "coding", "documents")
 THINKING_LEVELS = ("low", "medium", "high")
@@ -125,7 +126,8 @@ class FilterInstructions:
         for path in sorted(self._workspace.rglob("*"), key=lambda p: (
                 p.name == EXPERIENCE_NAME, p.relative_to(self._workspace).as_posix().lower())):
             rel = path.relative_to(self._workspace)
-            if not path.is_file() or path.suffix.lower() not in DOC_SUFFIXES or any(part.startswith(".") for part in rel.parts):
+            if (not path.is_file() or path.suffix.lower() not in DOC_SUFFIXES or any(part.startswith(".") for part in rel.parts)
+                    or rel.as_posix() == COORDINATOR_DOC):
                 continue
             try:
                 text = self._read(path)

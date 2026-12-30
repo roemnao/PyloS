@@ -264,7 +264,8 @@ def test_workspace_lists_every_md_of_both_bots(client, tmp_path):
     (other / "experience.md").write_text("lỗi cũ", encoding="utf-8")
 
     files = client.get("/api/workspace", headers=AUTH).json()["files"]
-    assert files == ["SYSTEM", "MEMORY", "main/notes/a.md", "filter/experience.md"]
+    assert sorted(files) == sorted(["SYSTEM", "MEMORY", "main/notes/a.md", "filter/experience.md",
+                                    "agents/mira/SOUL.md", "agents/khoa/SOUL.md"])
     assert client.get("/api/workspace/filter/experience.md", headers=AUTH).json()["content"] == "lỗi cũ"
     assert client.put("/api/workspace/main/notes/a.md", json={"content": "mới"}, headers=AUTH).status_code == 200
     assert (main / "notes" / "a.md").read_text(encoding="utf-8") == "mới"

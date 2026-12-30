@@ -226,3 +226,57 @@ async def test_prompt_points_at_the_line_right_before_and_at_member_names(flt, a
     assert "Tin ngay trước tin mới là của Bình" in sent and "trùng tên thành viên Phúc Xo" in sent
     await decide(flt, msg("còn New Zealand?"), recent[:2])
     assert "Tin ngay trước" not in agent.classify_calls[-1] and "trùng tên" not in agent.classify_calls[-1]
+
+
+async def chat(flt, talk):
+    """Chạy cả cuộc nói chuyện qua bộ lọc như khi bot chạy thật; trả về [(uid, bot có trả lời không)]."""
+    recent, result, t = [], [], now_ms() - len(talk) * 8000
+    for i, (uid, text) in enumerate(talk):
+        t += 8000
+        m = to_incoming(f"m{i}", uid, text, {"dName": PEOPLE[uid], "ts": str(t)}, "g1", True, ME)
+        d = await flt.decide(m, mode="all", over_budget=False, recent=list(recent), members=PEOPLE)
+        recent.append({"role": "user", "uid": uid, "name": PEOPLE[uid], "text": text, "t": t, "to": m.mentions,
+                       "filter": d.as_record()})
+        if d.passed:
+            recent.append({"role": "model", "text": "...", "t": t + 2000, "to": [uid]})
+        result.append(d.passed)
+    return result, recent
+
+
+async def test_one_wrong_guess_does_not_make_the_bot_follow_the_person_forever(flt, agent):
+    """Lỗi cũ: AI đoán nhầm một tin là bot dính luôn vào cuộc nói chuyện của An và Bình, trả lời từng tin một."""
+    agent.filter_reply = True  # trường hợp xấu nhất: AI luôn nói "có"
+    passed_, _ = await chat(flt, [("u1", "bot ơi thủ đô Úc là gì"), ("u2", "ê tối đi đá banh ko"), ("u1", "đi, mấy giờ"),
+                                  ("u2", "8h nha"), ("u1", "sân nào"), ("u2", "sân cũ"), ("u1", "rủ thêm ai không")])
+    assert passed_[0] and passed_[3:] == [False] * 4
+
+
+async def test_follow_ups_with_the_bot_are_still_answered(flt, agent):
+    agent.filter_reply = True
+    passed_, _ = await chat(flt, [("u1", "bot ơi thủ đô Úc là gì"), ("u1", "còn New Zealand"), ("u1", "dân số bao nhiêu"),
+                                  ("u1", "haha"), ("u1", "thế còn Fiji")])
+    assert passed_ == [True, True, True, False, True]
+
+
+async def test_the_listener_named_by_the_ai_blocks_the_next_message_without_ai(flt, agent):
+    async def classify(system, text, **_):
+        agent.classify_calls.append(text)
+        return {"to": "Bình", "reply": False, "reason": "x"}, 5
+    agent.classify = classify
+    passed_, recent = await chat(flt, [("u1", "bot ơi thủ đô Úc là gì"), ("u1", "tối đi đá banh không ta")])
+    calls = len(agent.classify_calls)
+    d = await flt.decide(msg("sân cũ nha"), mode="all", over_budget=False, recent=recent, members=PEOPLE)
+    assert (d.passed, d.stage) == (False, "rule") and "Bình" in d.reason and len(agent.classify_calls) == calls
+
+
+async def test_a_guessed_answer_is_not_shown_to_the_ai_as_evidence(flt, agent):
+    agent.filter_reply = True
+    await chat(flt, [("u1", "bot ơi thủ đô Úc là gì"), ("u2", "tối rảnh không ta"), ("u1", "để coi lịch đã")])
+    sent = agent.classify_calls[-1]
+    assert "[An → trợ lý]" in sent and "[Bình] tối rảnh" in sent.replace("Lê Văn ", "") and "có thể đã chen nhầm" in sent
+
+
+async def test_naming_the_bot_inside_a_dialogue_counts_as_talking_to_it(flt, agent):
+    agent.filter_reply = True
+    passed_, _ = await chat(flt, [("u1", "tối đi đâu"), ("u2", "chưa biết"), ("u1", "hỏi bot nó gợi ý chỗ nào"), ("u1", "chỗ nào gần thôi")])
+    assert passed_[2:] == [True, True]

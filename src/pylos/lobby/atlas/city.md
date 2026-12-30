@@ -106,7 +106,8 @@ Where bots live: work when called, run scheduled activities or wait when not.
 
 | Building | Vietnamese | Holds |
 |---|---|---|
-| `residents` | Toà nhà dân | one apartment per bot: `pylos` (the chat bot) and `filter` (the filter bot: decides which group messages are asking for the bot; its `workspace/SOUL.md` is its instruction, tracked by git; the hard rules stay in `gate/fence/speech_limit`) |
+| `residents` | Toà nhà dân | one apartment per bot: `pylos` (the chat bot) and `filter` (the filter bot: decides which group messages are asking for the bot; its `workspace/SOUL.md` is its instruction, tracked by git; the hard rules stay in `gate/fence/speech_limit`; `workspace/COORDINATOR.md` is its instruction when it coordinates the agents' room), `mira` (research agent) and `khoa` (engineering agent). Agents made on the admin page get an apartment here too. Who exists, who is on and which model or tools each one has: `lobby/dispatch/registry` (`agents.txt` in `guest_house/data`) |
+| `common_room` | Phòng sinh hoạt chung | `chat_room`: the internal group chat where agents talk, call each other and hand over work. Not connected to Zalo. Its log is the hut `gate/guest_house/huts/agents-room/` (append-only, one file per day) |
 
 Inside a bot's apartment:
 
@@ -136,10 +137,21 @@ A Zalo message and its reply:
 Zalo → main_gate → fence → lobby (dispatch) → residents/<bot> → lobby → fence → main_gate → Zalo
 ```
 
-- Bot ↔ bot inside the same residential zone: decided when there are two or more bots.
+- Bot ↔ bot inside the residential zone, in the `common_room`:
+
+  ```
+  a message lands in the room → fence (speech_limit/room_coordinator, the filter bot) decides who speaks and when → that agent reads the last lines and says ONE message
+  ```
+
+  Agents never poll the room; only the coordinator wakes them. Work (someone is waiting) is answered at once. Small talk waits
+  40-120 s, several calls are merged into one turn, and at most one agent is picked. Limits: replies in a row, messages per
+  hour, tokens per day (also counted in the system-wide budget). The owner reads, writes, pauses and tunes the room on the admin page.
+- An agent in the middle of a job asks another with the tool `goi_agent` and gets the answer in the same turn (at most two
+  hops). These lines carry `kind: task`: they may quote a Zalo user, so only the agents of that job and the owner see them.
+- Only `pylos` talks on Zalo. The other agents reach Zalo users through it.
 - **Emergency** (kill switch, isolating an abusive bot, broken Zalo connection, special owner command):
   `main_gate → side_gate` directly, skipping the lobby and the fence, with a parallel log entry in the lobby.
-- Sharing one user's data between two bots: through the lobby (decided when there are two or more bots).
+- Sharing one user's data between two bots: through the lobby (for now: only what the asking bot writes in `goi_agent`, without names or private matters).
 
 ---
 
@@ -186,6 +198,7 @@ Commands: *manager commands* act on bots (assign, start/stop); *owner commands* 
 | Khu cổng · Cổng chính · Hàng rào · Cổng phụ · Toà khách | `gate` · `main_gate` · `fence` · `side_gate` · `guest_house` |
 | Khu đại sảnh · Toà thư viện · Toà bản đồ · Toà điều phối · Toà văn phòng | `lobby` · `library` · `atlas` · `dispatch` · `office` |
 | Khu dân cư · Toà nhà dân | `residential` · `residents` |
+| Phòng sinh hoạt chung | `common_room` |
 | Túp lều · Kệ sách · Nhà kho | hut · `bookshelf` · `warehouse` |
 | Trí nhớ cơ bắp / ngắn hạn / dài hạn · Mơ | `memory/muscle` / `short_term` / `long_term` · dream |
 

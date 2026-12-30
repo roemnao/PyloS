@@ -74,7 +74,8 @@ class AgentReply:
 
 class Agent(Protocol):
     async def reply(self, system: str, turns: list[Turn], ctx: ToolContext, *, model: str | None = None,
-                    thinking_level: str | None = None, fallbacks: tuple[str, ...] = ()) -> AgentReply: ...
+                    thinking_level: str | None = None, fallbacks: tuple[str, ...] = (),
+                    tools: ToolRegistry | None = None) -> AgentReply: ...
 
 
 def _usage_tokens(response: Any) -> int:
@@ -372,10 +373,13 @@ class GeminiAgent:
             ms=int((time.monotonic() - started) * 1000), error=error)
 
     async def reply(self, system: str, turns: list[Turn], ctx: ToolContext, *, model: str | None = None,
-                    thinking_level: str | None = None, fallbacks: tuple[str, ...] = ()) -> AgentReply:
-        """`model` / `thinking_level` / `fallbacks`: ghi đè cho riêng lượt này (model hồ sơ của chat), không đổi cấu hình chung."""
+                    thinking_level: str | None = None, fallbacks: tuple[str, ...] = (),
+                    tools: ToolRegistry | None = None) -> AgentReply:
+        """`model` / `thinking_level` / `fallbacks` / `tools`: ghi đè cho riêng lượt này (model hồ sơ của chat, bộ tool của
+        một agent trong nhóm), không đổi cấu hình chung."""
         types = self._types
-        declarations = self._tools.declarations()
+        toolbox = self._tools if tools is None else tools
+        declarations = toolbox.declarations()
         models = self.chain(model, fallbacks)
         level = self._thinking_level if thinking_level is None else thinking_level
         config = types.GenerateContentConfig(
@@ -414,7 +418,7 @@ class GeminiAgent:
                 args = dict(call.args or {})
                 log.info("Tool %s(%s)", call.name, args)
                 tool_started = time.monotonic()
-                result = await self._tools.call(call.name, args, ctx)
+                result = await toolbox.call(call.name, args, ctx)
                 steps.append(ToolStep(call.name, args, result, int((time.monotonic() - tool_started) * 1000)))
                 parts.append(types.Part.from_function_response(name=call.name, response=result))
             contents.append(types.Content(role="user", parts=parts))

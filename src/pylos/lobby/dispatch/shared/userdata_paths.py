@@ -6,6 +6,8 @@
                                        lost_memory/ (memorydata các ngày trước, bot không đọc), session_history.txt (gửi cho Gemini),
                                        long_term_memory/ (file trí nhớ, chỉ ghi thêm), gemini_trace_* (log gỡ lỗi, giữ vài ngày)
     gate/guest_house/data/      cài đặt và thống kê chung: group_settings.txt, daily_stats.txt, token_usage.txt, ...
+    gate/guest_house/huts/agents-room/   nhóm chat nội bộ của các agent: room_<dd-mm-yyyy>.txt (chỉ ghi thêm)
+    residential/residents/<agent>/workspace/   căn hộ của từng agent khác (SOUL.md)
     residential/residents/pylos/workspace/   tài liệu riêng của bot (SOUL.md...), bot đọc hết; MEMORY.md (ghi nhớ). Git theo dõi (trừ .backup/)
     gate/fence/SYSTEM.md                     quy tắc chung của bot (nằm ở hàng rào, bot không tự sửa), git theo dõi
     lobby/office/agent_tools/custom/         tool người dùng tự viết (.py)
@@ -47,6 +49,7 @@ SYSTEM_REL = f"{CITY}/management/owner/runtime"
 LOGS_REL = f"{SYSTEM_REL}/logs"
 # Thư mục dữ liệu nằm trong cây mã nguồn (không phải gói Python; git bỏ qua trừ workspace): test khung Thành bỏ qua chúng.
 FILTER_WORKSPACE_REL = f"{CITY}/residential/residents/filter/workspace"   # căn hộ của bot lọc: SOUL.md = chỉ dẫn cho bộ lọc (git theo dõi)
+RESIDENTS_REL = f"{CITY}/residential/residents"              # mỗi agent một căn hộ: residents/<id>/workspace/ (SOUL.md)
 RUNTIME_DIRS = (SECRETS_REL, DATA_REL, HUTS_REL, WORKSPACE_REL, FILTER_WORKSPACE_REL, TOOLS_REL, SYSTEM_REL)
 
 # Bố cục trung gian (userdata/), chỉ còn dùng để chuyển sang Thành.
@@ -71,6 +74,8 @@ IMAGE_USAGE_FILE = "image_usage.txt"            # số ảnh bot đã tạo (tao
 DOC_USAGE_FILE = "doc_usage.txt"                # số lần bot tạo / sửa tài liệu trong ngày, hạn mức riêng
 FAILED_REPLIES_FILE ="failed_replies.txt"    # câu trả lời gửi lên Zalo thất bại (trang Tin lỗi)
 ASSIGNED_EVENTS_FILE = "assigned_events.txt"  # lịch bot đã giao cho người khác (để sửa / huỷ "việc lúc nãy")
+AGENTS_FILE = "agents.txt"                    # sổ agent: tên, vai trò, bật/tắt, model, công cụ (trang Agent)
+AGENTS_ROOM_FILE = "agents_room.txt"          # cài đặt nhóm chat của các agent (trang Nhóm agent)
 MEMORYDATA_DIR = "memorydata"                 # (bố cục cũ) thư mục chứa mọi tin; nay mỗi túp lều có memorydata.txt
 SESSION_HISTORY_DIR = "session_history"       # (bố cục cũ) thư mục session; nay mỗi túp lều có session_history.txt
 # ---------- tên file bên trong một túp lều (HUTS_REL/<chat_id>/) ----------
@@ -92,6 +97,7 @@ SHOW_WINDOW_REQUEST = "show_window.request"        # nhờ ứng dụng đang ch
 UPDATE_REQUEST = "update.request"                  # nhờ ứng dụng đang chạy tự cập nhật (nút trên Tổng quan)
 ADMIN_DEVICES_FILE = "admin_devices.json"         # khoá thiết bị (băm) của ứng dụng ở máy khác, cấp khi đăng nhập Gmail
 BOT_WANTED_FILE = "bot_wanted.txt"                 # bot được bật và chưa bị tắt tay: giao diện trên VPS bật lại sau khi khởi động lại
+AGENTS_ROOM_STATE_FILE = "agents_room_state.txt"   # nhóm agent: ai đang chờ nói, token hôm nay, quyết định của điều phối viên
 STANDBY_FILE = "standby.txt"                       # bot đã chuyển sang máy khác: máy này không được bật bot
 HANDOVER_BACKUP_DIR = "handover_backups"           # dữ liệu cũ trước mỗi lần nhận bot từ máy khác
 

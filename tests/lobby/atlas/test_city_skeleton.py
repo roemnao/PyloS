@@ -16,7 +16,7 @@ BUILDINGS = {
     "management": {"owner", "managers"},
     "gate": {"main_gate", "fence", "side_gate", "guest_house"},
     "lobby": {"library", "atlas", "dispatch", "office"},
-    "residential": {"residents"},
+    "residential": {"residents", "common_room"},
 }
 NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 # Windows giới hạn 260 ký tự cho cả đường dẫn; chừa chỗ cho thư mục cài đặt và dữ liệu người dùng.
@@ -44,6 +44,8 @@ def test_every_folder_is_a_lowercase_snake_case_package():
             continue  # Toà bản đồ: đầu ra của graphify (dữ liệu), không phải gói Python
         if any(path == ROOT / rel or (ROOT / rel) in path.parents for rel in RUNTIME_DIRS):
             continue  # dữ liệu chạy máy trong Thành (bí mật, dữ liệu, workspace...), git bỏ qua
+        if path.relative_to(CITY).parts[:2] == ("residential", "residents") and "workspace" in path.relative_to(CITY).parts[3:]:
+            continue  # workspace của từng agent: tài liệu (SOUL.md...), không phải gói Python
         if {"static", "packaging", "windows_task", "templates"} & set(path.relative_to(CITY).parts):
             continue  # file tĩnh, script build/Windows: không phải gói Python
         if path.is_dir() and path.name != "__pycache__":

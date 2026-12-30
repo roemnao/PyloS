@@ -195,6 +195,32 @@ label.field > small { display: block; color: var(--muted); margin-top: .2rem; }
 .trace-box > .bubble { max-width: 100%; margin-bottom: .35rem; }
 .trace-body pre { background: var(--field); padding: .5rem .75rem; margin: .35rem 0; font-family: var(--mono); font-size: .8rem; max-height: 50vh; overflow: auto; white-space: pre-wrap; word-break: break-word; }
 
+/* agent */
+.agents { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); align-items: start; margin-bottom: 1.25rem; }
+.agent { margin-bottom: 0; }
+.agent h2 { border: 0; padding: 0; margin: 0; font-size: 1.15rem; text-transform: none; letter-spacing: 0; }
+.agent.disabled h2, .agent.disabled .role { opacity: .55; }
+.agent .role { margin: .35rem 0 .6rem; }
+.agent details > summary { cursor: pointer; font-weight: 600; padding: .35rem 0; }
+.agent details > .stack { padding-top: .35rem; }
+.checks { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+
+/* nhóm agent */
+.room { margin-top: .75rem; display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr) 280px; align-items: start; }
+.room .card { margin-bottom: 1.25rem; }
+.room .chat { height: max(260px, calc(100vh - 460px)); max-height: none; }
+.room-msg { max-width: 88%; align-self: flex-start; }
+.room-msg .bubble { max-width: none; background: var(--bubble-model); border-left: 3px solid var(--border); }
+.room-msg.owner { align-self: flex-end; }
+.room-msg.owner .bubble { background: var(--bubble-user); border-left-color: var(--primary); }
+.room-msg.task .bubble { background: transparent; border: 1px dashed var(--muted); }
+.room-msg .verdict { font-size: .78rem; color: var(--muted); padding: .15rem .1rem 0; }
+.room-msg .called { color: var(--primary-ink); font-weight: 600; }
+.waiting { list-style: none; margin: 0; padding: 0; }
+.waiting li { padding: .3rem 0; border-top: 1px solid var(--border); }
+.waiting li:first-child { border-top: 0; }
+@media (max-width: 960px) { .room { grid-template-columns: minmax(0, 1fr); } }
+
 /* log */
 .log {
   background: var(--field);
