@@ -145,6 +145,8 @@ async def _run(settings: Settings) -> int:
     if call_agent.TOOLS[0].name not in bot.tool_names:
         bot.tool_names.append(call_agent.TOOLS[0].name)
     background.append(asyncio.create_task(bot.room.run(background_stop), name="agents-room"))
+    # Đồng hồ trung tâm: gom lịch riêng của từng agent, tới giờ thì gọi đúng agent đó dậy
+    background.append(asyncio.create_task(bot.room.life.clock.run(background_stop), name="agents-clock"))
 
     # /adapt: tự đánh giá ngầm theo lịch của từng chat
     background.append(asyncio.create_task(bot.reviewer.run_schedule(background_stop), name="self-review"))

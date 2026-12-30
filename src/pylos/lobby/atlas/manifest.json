@@ -24,9 +24,9 @@
     "semantic_hash": ""
   },
   "src/bot/command_line.py": {
-    "mtime": 1798640681.1314,
-    "seen": 1798641473.1291308,
-    "ast_hash": "b4bee913c7b47eb5aa3bfda62a7bc128",
+    "mtime": 1798647582.3093276,
+    "seen": 1798648521.8334346,
+    "ast_hash": "af78a87533865a967b89a08f846dc9e3",
     "semantic_hash": ""
   },
   "src/bot/core/__init__.py": {
@@ -444,9 +444,9 @@
     "semantic_hash": ""
   },
   "src/pylos/lobby/dispatch/handover/handover.py": {
-    "mtime": 1798640966.0516047,
-    "seen": 1798641473.1291308,
-    "ast_hash": "447619a2c839086eeb666ff04f7686c2",
+    "mtime": 1798648334.0570648,
+    "seen": 1798648521.8334346,
+    "ast_hash": "cf6c6ae7adec18104727e50e1c452524",
     "semantic_hash": ""
   },
   "src/pylos/lobby/dispatch/handover/handover_job.py": {
@@ -516,9 +516,9 @@
     "semantic_hash": ""
   },
   "src/pylos/gate/main_gate/logs/log_files.py": {
-    "mtime": 1798639303.023193,
-    "seen": 1798641473.1291308,
-    "ast_hash": "4563f3010c7a171a3a653e86b4894155",
+    "mtime": 1798647215.3671703,
+    "seen": 1798648521.8334346,
+    "ast_hash": "5f5e2cd685b55a04463ac7ba5f79caa0",
     "semantic_hash": ""
   },
   "src/pylos/gate/main_gate/zalo/bot_platform_api.py": {
@@ -624,9 +624,9 @@
     "semantic_hash": ""
   },
   "src/pylos/management/owner/admin_web/admin_web_server.py": {
-    "mtime": 1798641273.1227343,
-    "seen": 1798641473.1291308,
-    "ast_hash": "aff78ecfadd1053a004e03d3914a7139",
+    "mtime": 1798647864.3447137,
+    "seen": 1798648521.8334346,
+    "ast_hash": "098995bf5e4dc0bf8325327ed23dc6cc",
     "semantic_hash": ""
   },
   "src/pylos/management/owner/admin_web/google_login.py": {
@@ -660,9 +660,9 @@
     "semantic_hash": ""
   },
   "src/pylos/management/owner/admin_web/static/index.html": {
-    "mtime": 1798640920.7482834,
-    "seen": 1798641473.1291308,
-    "ast_hash": "7c252b4849241dd7a01ddfdb5605078a",
+    "mtime": 1798647946.9010015,
+    "seen": 1798648521.8344333,
+    "ast_hash": "835e42ee9119c66e65ff30c541fb5462",
     "semantic_hash": ""
   },
   "src/pylos/gate/side_gate/desktop/packaging/build-exe.ps1": {
@@ -744,9 +744,9 @@
     "semantic_hash": ""
   },
   "src/pylos/lobby/dispatch/shared/config.py": {
-    "mtime": 1798640466.9273634,
-    "seen": 1798641473.1291308,
-    "ast_hash": "9e6f3dd4a173a1d79b856b11293d7b9e",
+    "mtime": 1798647215.3671703,
+    "seen": 1798648521.8334346,
+    "ast_hash": "8b441547a065cf4ba1535ed2a83e7f14",
     "semantic_hash": ""
   },
   "src/pylos/lobby/dispatch/shared/data_stores.py": {
@@ -774,9 +774,9 @@
     "semantic_hash": ""
   },
   "src/pylos/lobby/dispatch/shared/userdata_paths.py": {
-    "mtime": 1798640466.9273634,
-    "seen": 1798641473.1291308,
-    "ast_hash": "340f66a826367112f4a85cdc26d24a9f",
+    "mtime": 1798647176.0724516,
+    "seen": 1798648521.8334346,
+    "ast_hash": "b1179987fe38703967752232f8812506",
     "semantic_hash": ""
   },
   "src/pylos/residential/residents/pylos/__init__.py": {
@@ -792,15 +792,15 @@
     "semantic_hash": ""
   },
   "src/pylos/residential/residents/pylos/message_handler.py": {
-    "mtime": 1798640681.1303985,
-    "seen": 1798641473.1291308,
-    "ast_hash": "b7e52223ed1e4415bf3391d62c576d12",
+    "mtime": 1798647643.2542312,
+    "seen": 1798648521.8344333,
+    "ast_hash": "90ef518feca551aa67166972f08c5814",
     "semantic_hash": ""
   },
   "src/pylos/residential/residents/pylos/system_prompt.py": {
-    "mtime": 1798640681.1168683,
-    "seen": 1798641473.1291308,
-    "ast_hash": "63e96a6b4e878d2cdc0e48506b091e1a",
+    "mtime": 1798647643.2542312,
+    "seen": 1798648521.8344333,
+    "ast_hash": "1fc4dd6510884d6291693ace62277337",
     "semantic_hash": ""
   },
   "src/pylos/lobby/dispatch/shared/templates/MEMORY.md": {
@@ -870,9 +870,9 @@
     "semantic_hash": ""
   },
   "tests/lobby/atlas/test_city_skeleton.py": {
-    "mtime": 1798640729.6157825,
-    "seen": 1798641473.1291308,
-    "ast_hash": "68418faa918bd7220ccff952d40f5ebf",
+    "mtime": 1798647964.4909196,
+    "seen": 1798648521.8344333,
+    "ast_hash": "f097c9b5e52595ff0bf0a390ca7adde0",
     "semantic_hash": ""
   },
   "tests/lobby/dispatch/test_bus.py": {
@@ -882,9 +882,9 @@
     "semantic_hash": ""
   },
   "tests/lobby/dispatch/test_handover.py": {
-    "mtime": 1798640966.0812213,
-    "seen": 1798641473.1291308,
-    "ast_hash": "53d5f8ed692660552ecdc34b7aac0785",
+    "mtime": 1798648334.059065,
+    "seen": 1798648521.8344333,
+    "ast_hash": "9a9933a90ed9502846bf14257b7cef5a",
     "semantic_hash": ""
   },
   "tests/lobby/dispatch/test_path_guard.py": {
@@ -1476,9 +1476,9 @@
     "semantic_hash": ""
   },
   "src/pylos/lobby/dispatch/registry/agent_registry.py": {
-    "mtime": 1798640467.0288737,
-    "seen": 1798641473.1291308,
-    "ast_hash": "46b8352197376a27c602f3c8a4968027",
+    "mtime": 1798647215.3686879,
+    "seen": 1798648521.8334346,
+    "ast_hash": "9a3c47e0f50f78fec549d78f7e1a1958",
     "semantic_hash": ""
   },
   "src/pylos/lobby/dispatch/shared/long_term_memory.py": {
@@ -1530,15 +1530,15 @@
     "semantic_hash": ""
   },
   "src/pylos/management/owner/admin_web/agents_api.py": {
-    "mtime": 1798640920.5183148,
-    "seen": 1798641473.1291308,
-    "ast_hash": "0ec69ad125ce3b1987274678a5f623f9",
+    "mtime": 1798647864.3437135,
+    "seen": 1798648521.8334346,
+    "ast_hash": "58b326524a102f476780e15682dfdf1f",
     "semantic_hash": ""
   },
   "src/pylos/management/owner/admin_web/static/agents_page.js": {
-    "mtime": 1798641264.351552,
-    "seen": 1798641473.1291308,
-    "ast_hash": "ea5a838a4bc61ca08f3ffe9686f77a6c",
+    "mtime": 1798647946.9020028,
+    "seen": 1798648521.8344333,
+    "ast_hash": "709b1f37212f26d923280a5b6ced907a",
     "semantic_hash": ""
   },
   "src/pylos/residential/common_room/__init__.py": {
@@ -1554,9 +1554,9 @@
     "semantic_hash": ""
   },
   "src/pylos/residential/common_room/chat_room/chat_room.py": {
-    "mtime": 1798641347.0404477,
-    "seen": 1798641473.1291308,
-    "ast_hash": "8962c5c4840992d73be4a8b60fe4bd0f",
+    "mtime": 1798648334.0550616,
+    "seen": 1798648521.8344333,
+    "ast_hash": "913d15d7d0371d03c69bb24c82abbe06",
     "semantic_hash": ""
   },
   "src/pylos/residential/common_room/chat_room/room_settings.py": {
@@ -1614,15 +1614,15 @@
     "semantic_hash": ""
   },
   "tests/management/owner/test_agents_api.py": {
-    "mtime": 1798641375.5782323,
-    "seen": 1798641473.1291308,
-    "ast_hash": "a9c2ca44bd0f9c991ebe6853a09e6c8f",
+    "mtime": 1798647946.9020028,
+    "seen": 1798648521.8344333,
+    "ast_hash": "403487fae8ef1e671fae86ab01f775d7",
     "semantic_hash": ""
   },
   "tests/residential/common_room/test_chat_room.py": {
-    "mtime": 1798641375.5782323,
-    "seen": 1798641473.1291308,
-    "ast_hash": "21016a82f803651611280c1ed7349f34",
+    "mtime": 1798648334.059065,
+    "seen": 1798648521.8344333,
+    "ast_hash": "df12d1934136fbd13b090b8f02859cfa",
     "semantic_hash": ""
   },
   "src/pylos/residential/residents/filter/workspace/COORDINATOR.md": {
@@ -1641,6 +1641,102 @@
     "mtime": 1798640467.08994,
     "seen": 1798641473.1291308,
     "ast_hash": "840c629fce5b21c155ee00b11e9e03a2",
+    "semantic_hash": ""
+  },
+  "src/pylos/lobby/dispatch/scheduler/central_clock.py": {
+    "mtime": 1798648334.0550616,
+    "seen": 1798648521.8334346,
+    "ast_hash": "0f0904b1ea3af35578facb2ea18a319e",
+    "semantic_hash": ""
+  },
+  "src/pylos/lobby/dispatch/scheduler/cron_time.py": {
+    "mtime": 1798647279.9798534,
+    "seen": 1798648521.8334346,
+    "ast_hash": "0c48be4b0d73215b841e7b4ac624d999",
+    "semantic_hash": ""
+  },
+  "src/pylos/lobby/dispatch/scheduler/schedule_book.py": {
+    "mtime": 1798647280.0073614,
+    "seen": 1798648521.8334346,
+    "ast_hash": "b0324b002c8fc2b1bf270dcd291af905",
+    "semantic_hash": ""
+  },
+  "src/pylos/lobby/office/growth/__init__.py": {
+    "mtime": 1798647412.2739687,
+    "seen": 1798648521.8334346,
+    "ast_hash": "9f750a66286c04ad744b3c6ee8e7646d",
+    "semantic_hash": ""
+  },
+  "src/pylos/lobby/office/growth/agent_life.py": {
+    "mtime": 1798648334.0570648,
+    "seen": 1798648521.8334346,
+    "ast_hash": "ac1d29f5883257211cfd5cc8201d4a36",
+    "semantic_hash": ""
+  },
+  "src/pylos/lobby/office/growth/apartment_store.py": {
+    "mtime": 1798647503.0306907,
+    "seen": 1798648521.8334346,
+    "ast_hash": "e61b0c63b5d3b14ca0a58a9ba0bbb3b4",
+    "semantic_hash": ""
+  },
+  "src/pylos/lobby/office/growth/dream.py": {
+    "mtime": 1798647643.2522311,
+    "seen": 1798648521.8334346,
+    "ast_hash": "8fe218eb3d0853b829f862ed37b72a6b",
+    "semantic_hash": ""
+  },
+  "src/pylos/lobby/office/growth/experiment.py": {
+    "mtime": 1798648376.267169,
+    "seen": 1798648521.8334346,
+    "ast_hash": "908cb7043ed397b6e6ce3c50cba130a3",
+    "semantic_hash": ""
+  },
+  "src/pylos/lobby/office/growth/reflection.py": {
+    "mtime": 1798647643.2522311,
+    "seen": 1798648521.8334346,
+    "ast_hash": "49421ff167ba767b6359a595a9f42b81",
+    "semantic_hash": ""
+  },
+  "src/pylos/lobby/office/growth/self_tools.py": {
+    "mtime": 1798647503.081915,
+    "seen": 1798648521.8334346,
+    "ast_hash": "3ffb05395aabb487a4b9943ff9a7a560",
+    "semantic_hash": ""
+  },
+  "src/pylos/lobby/office/model_calls/agent_brains.py": {
+    "mtime": 1798648158.7081075,
+    "seen": 1798648521.8334346,
+    "ast_hash": "f0e3ce9dd51056d2c43f2b30fdfbc845",
+    "semantic_hash": ""
+  },
+  "src/pylos/lobby/office/model_calls/agent_keys.py": {
+    "mtime": 1798647215.4594736,
+    "seen": 1798648521.8334346,
+    "ast_hash": "b0d9457f6e96758f9e6e0b665ca0579f",
+    "semantic_hash": ""
+  },
+  "src/pylos/management/owner/admin_web/agent_life_api.py": {
+    "mtime": 1798647864.2311313,
+    "seen": 1798648521.8334346,
+    "ast_hash": "cbabe17759a08dfdcd37727753df65bc",
+    "semantic_hash": ""
+  },
+  "src/pylos/management/owner/admin_web/static/agent_life.js": {
+    "mtime": 1798647946.7903657,
+    "seen": 1798648521.8344333,
+    "ast_hash": "b5bccad1b69406d24f4be0cf53b885d4",
+    "semantic_hash": ""
+  },
+  "tests/lobby/dispatch/test_central_clock.py": {
+    "mtime": 1798648334.0580647,
+    "seen": 1798648521.8344333,
+    "ast_hash": "a9a1aa3b54519722f4f7eb3b6dd0d0a5",
+    "semantic_hash": ""
+  },
+  "tests/lobby/office/test_growth.py": {
+    "mtime": 1798648334.0580647,
+    "seen": 1798648521.8344333,
+    "ast_hash": "6faf39273e4f139b09ec4a3a4dfb82c7",
     "semantic_hash": ""
   }
 }

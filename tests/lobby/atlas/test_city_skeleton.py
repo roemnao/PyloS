@@ -7,7 +7,7 @@ import importlib
 import re
 from pathlib import Path
 
-from pylos.lobby.dispatch.shared.userdata_paths import RUNTIME_DIRS
+from pylos.lobby.dispatch.shared.userdata_paths import APARTMENT_DATA_DIRS, RUNTIME_DIRS
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / "pyproject.toml").is_file())
 CITY = ROOT / "src" / "pylos"
@@ -44,8 +44,8 @@ def test_every_folder_is_a_lowercase_snake_case_package():
             continue  # Toà bản đồ: đầu ra của graphify (dữ liệu), không phải gói Python
         if any(path == ROOT / rel or (ROOT / rel) in path.parents for rel in RUNTIME_DIRS):
             continue  # dữ liệu chạy máy trong Thành (bí mật, dữ liệu, workspace...), git bỏ qua
-        if path.relative_to(CITY).parts[:2] == ("residential", "residents") and "workspace" in path.relative_to(CITY).parts[3:]:
-            continue  # workspace của từng agent: tài liệu (SOUL.md...), không phải gói Python
+        if path.relative_to(CITY).parts[:2] == ("residential", "residents") and {"workspace", *APARTMENT_DATA_DIRS} & set(path.relative_to(CITY).parts[3:]):
+            continue  # workspace, trí nhớ, lịch của từng agent: tài liệu và dữ liệu, không phải gói Python
         if {"static", "packaging", "windows_task", "templates"} & set(path.relative_to(CITY).parts):
             continue  # file tĩnh, script build/Windows: không phải gói Python
         if path.is_dir() and path.name != "__pycache__":

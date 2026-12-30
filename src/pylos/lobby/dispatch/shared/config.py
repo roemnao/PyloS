@@ -10,7 +10,7 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
-from pylos.lobby.dispatch.shared.userdata_paths import APP_HOME, APP_NAME, DATA_REL, ENV_FILE, ENV_REL, FILTER_WORKSPACE_REL, HUTS_REL, LOGS_REL, RESIDENTS_REL, SESSION_REL, SYSTEM_FILE_REL, SYSTEM_REL, WORKSPACE_REL, app_home, is_frozen
+from pylos.lobby.dispatch.shared.userdata_paths import AGENT_KEYS_REL, APP_HOME, APP_NAME, DATA_REL, ENV_FILE, ENV_REL, FILTER_WORKSPACE_REL, HUTS_REL, LOGS_REL, RESIDENTS_REL, SESSION_REL, SYSTEM_FILE_REL, SYSTEM_REL, WORKSPACE_REL, app_home, is_frozen
 
 # Giữ tên PROJECT_ROOT cho code cũ; khi chạy từ exe nó là thư mục chứa exe.
 PROJECT_ROOT = APP_HOME
@@ -113,6 +113,8 @@ class Settings:
     filter_workspace_dir: Path = Path(FILTER_WORKSPACE_REL)
     # Nơi có căn hộ của các agent khác: <residents_dir>/<id>/workspace/SOUL.md
     residents_dir: Path = Path(RESIDENTS_REL)
+    # Khoá API riêng của từng agent (trang Agent ghi, bot đọc lại khi file đổi nên không cần khởi động lại)
+    agent_keys_file: Path = Path(AGENT_KEYS_REL)
     filter_context_lines: int = 15
     memorydata_keep: int = 5000
     evaluate_messages: int = 50  # /evaluate: số tin gần nhất bot đọc lại
@@ -275,6 +277,7 @@ class Settings:
             filter_model=env.get("FILTER_MODEL", "").strip(),
             filter_workspace_dir=path("FILTER_WORKSPACE_DIR", FILTER_WORKSPACE_REL),
             residents_dir=path("RESIDENTS_DIR", RESIDENTS_REL),
+            agent_keys_file=path("AGENT_KEYS_FILE", AGENT_KEYS_REL),
             filter_context_lines=_int(env, "FILTER_CONTEXT_LINES", 15),
             memorydata_keep=_int(env, "MEMORYDATA_KEEP", 5000),
             evaluate_messages=_int(env, "EVALUATE_MESSAGES", 50, minimum=1),
@@ -352,6 +355,6 @@ class Settings:
         return [
             s for s in (self.zalo_bot_token, self.gemini_api_key, self.webhook_secret, self.admin_token, self.zalo_imei,
                         self.schedule_api_key, self.remote_admin_token, self.admin_google_client_secret,
-                        self.cloudflare_api_token)
+                        self.cloudflare_api_token, self.tavily_api_key, self.brave_api_key)
             if s
         ]

@@ -8,6 +8,7 @@
     gate/guest_house/data/      cài đặt và thống kê chung: group_settings.txt, daily_stats.txt, token_usage.txt, ...
     gate/guest_house/huts/agents-room/   nhóm chat nội bộ của các agent: room_<dd-mm-yyyy>.txt (chỉ ghi thêm)
     residential/residents/<agent>/workspace/   căn hộ của từng agent khác (SOUL.md)
+    residential/residents/<agent>/{memory,persona,schedule}/   trí nhớ, tính cách tự phát triển và lịch riêng của từng agent (cả pylos)
     residential/residents/pylos/workspace/   tài liệu riêng của bot (SOUL.md...), bot đọc hết; MEMORY.md (ghi nhớ). Git theo dõi (trừ .backup/)
     gate/fence/SYSTEM.md                     quy tắc chung của bot (nằm ở hàng rào, bot không tự sửa), git theo dõi
     lobby/office/agent_tools/custom/         tool người dùng tự viết (.py)
@@ -50,6 +51,8 @@ LOGS_REL = f"{SYSTEM_REL}/logs"
 # Thư mục dữ liệu nằm trong cây mã nguồn (không phải gói Python; git bỏ qua trừ workspace): test khung Thành bỏ qua chúng.
 FILTER_WORKSPACE_REL = f"{CITY}/residential/residents/filter/workspace"   # căn hộ của bot lọc: SOUL.md = chỉ dẫn cho bộ lọc (git theo dõi)
 RESIDENTS_REL = f"{CITY}/residential/residents"              # mỗi agent một căn hộ: residents/<id>/workspace/ (SOUL.md)
+APARTMENT_DATA_DIRS = ("memory", "persona", "schedule")       # dữ liệu agent tự ghi trong căn hộ của nó (git bỏ qua)
+AGENT_KEYS_REL = f"{SECRETS_REL}/agent_keys.txt"              # khoá API riêng của từng agent (không bao giờ vào gói chuyển máy)
 RUNTIME_DIRS = (SECRETS_REL, DATA_REL, HUTS_REL, WORKSPACE_REL, FILTER_WORKSPACE_REL, TOOLS_REL, SYSTEM_REL)
 
 # Bố cục trung gian (userdata/), chỉ còn dùng để chuyển sang Thành.
@@ -98,6 +101,8 @@ UPDATE_REQUEST = "update.request"                  # nhờ ứng dụng đang ch
 ADMIN_DEVICES_FILE = "admin_devices.json"         # khoá thiết bị (băm) của ứng dụng ở máy khác, cấp khi đăng nhập Gmail
 BOT_WANTED_FILE = "bot_wanted.txt"                 # bot được bật và chưa bị tắt tay: giao diện trên VPS bật lại sau khi khởi động lại
 AGENTS_ROOM_STATE_FILE = "agents_room_state.txt"   # nhóm agent: ai đang chờ nói, token hôm nay, quyết định của điều phối viên
+AGENTS_CLOCK_STATE_FILE = "agents_clock_state.txt"  # đồng hồ trung tâm: lần chạy gần nhất của từng việc trong lịch từng agent
+AGENT_JOB_REQUEST_PREFIX = "agent_job_"            # agent_job_<agent>__<việc>.request: trang quản lý nhờ chạy ngay một việc
 STANDBY_FILE = "standby.txt"                       # bot đã chuyển sang máy khác: máy này không được bật bot
 HANDOVER_BACKUP_DIR = "handover_backups"           # dữ liệu cũ trước mỗi lần nhận bot từ máy khác
 

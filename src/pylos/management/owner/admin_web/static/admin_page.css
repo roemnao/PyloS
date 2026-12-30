@@ -204,6 +204,14 @@ label.field > small { display: block; color: var(--muted); margin-top: .2rem; }
 .agent details > summary { cursor: pointer; font-weight: 600; padding: .35rem 0; }
 .agent details > .stack { padding-top: .35rem; }
 .checks { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+.agent h3 { font-size: .95rem; margin: .9rem 0 .35rem; }
+.agent .waiting p { margin: .2rem 0; }
+.agent .waiting .stack, .agent .waiting .row { margin-top: .35rem; }
+.agent ul.small { margin: 0; padding-left: 1.1rem; }
+.agent .pre, .trial .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent .trial { border-left: 3px solid var(--border); padding-left: .6rem; margin: .5rem 0; }
+.scroll-x { overflow-x: auto; }
+.scroll-x th, .scroll-x td { text-align: left; vertical-align: top; padding: .2rem .8rem .2rem 0; }
 
 /* nhóm agent */
 .room { margin-top: .75rem; display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr) 280px; align-items: start; }

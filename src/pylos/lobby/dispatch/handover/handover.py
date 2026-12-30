@@ -5,12 +5,13 @@ Gói là một file zip gồm:
   huts/...                   toàn bộ Settings.huts_dir (túp lều: memorydata, session của từng người / nhóm)
   workspace/...              Settings.workspace_dir, chỉ khi nó nằm ngoài data_dir
   agents/<id>/...            căn hộ (SOUL.md...) của các agent khác đang có trong sổ agent
+  life/<id>/...              trí nhớ, tính cách tự phát triển và lịch riêng của từng agent (cả agent chính)
   filter_workspace/experience.md   lỗi cũ của bot lọc (/evaluate filter); tài liệu khác của bot lọc đi theo git
   system/processed_message_ids.txt   id tin đã xử lý, để bên nhận không trả lời lại tin cũ
   session/zalo_login_session.json    phiên acc Zalo cá nhân (nếu có)
   manifest.json              nơi gửi, giờ gửi, commit, chế độ nhận tin
 
-Không bao giờ có settings.env (khoá của mỗi máy khác nhau), log, file khoá/pid, hồ sơ cửa sổ.
+Không bao giờ có settings.env, agent_keys.txt (khoá của mỗi máy khác nhau), log, file khoá/pid, hồ sơ cửa sổ.
 Nhập gói thay thế dữ liệu hiện tại (sao lưu trước), nên chỉ làm khi bot ở máy nhận đang tắt.
 """
 
@@ -24,7 +25,7 @@ import socket
 import time
 import zipfile
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Iterable
 
 from pylos.lobby.dispatch.registry.agent_registry import MAIN_ID, RESERVED_IDS, AgentRegistry
 from pylos.lobby.dispatch.shared.config import Settings
@@ -32,7 +33,7 @@ from pylos.lobby.dispatch.clock.vietnam_time import now_ms, now_vn
 from pylos.gate.side_gate.vps import bot_process
 from pylos.lobby.office.self_review.experience import EXPERIENCE_NAME
 from pylos.lobby.office.model_calls.call_trace import is_trace_path
-from pylos.lobby.dispatch.shared.userdata_paths import CONSOLE_TEST_DIR, HANDOVER_BACKUP_DIR, PROCESSED_IDS_FILE
+from pylos.lobby.dispatch.shared.userdata_paths import APARTMENT_DATA_DIRS, CONSOLE_TEST_DIR, HANDOVER_BACKUP_DIR, PROCESSED_IDS_FILE
 
 MAX_FILES = 100_000
 MAX_FILE_BYTES = 200 * 1024 * 1024
@@ -73,7 +74,11 @@ def _workspace_outside_data(settings: Settings) -> bool:
     return False
 
 
-def _sources(settings: Settings) -> list[tuple[str, Path]]:
+def _life_files(settings: Settings, agent_id: str) -> list[Path]:
+    return [p for name in APARTMENT_DATA_DIRS for p in _tree(settings.residents_dir / agent_id / name)]
+
+
+def _sources(settings: Settings, also: Iterable[str] = ()) -> list[tuple[str, Path]]:
     """[(tên trong zip, file thật)]"""
     items = [(f"data/{p.relative_to(settings.data_dir).as_posix()}", p) for p in _tree(settings.data_dir)]
     items += [(f"huts/{p.relative_to(settings.huts_dir).as_posix()}", p) for p in _tree(settings.huts_dir)]
@@ -84,6 +89,8 @@ def _sources(settings: Settings) -> list[tuple[str, Path]]:
         if not agent.main:
             root = registry.workspace(agent.id)
             items += [(f"agents/{agent.id}/{p.relative_to(root).as_posix()}", p) for p in _tree(root)]
+    for agent_id in dict.fromkeys([*(a.id for a in registry.all()), *also]):
+        items += [(f"life/{agent_id}/{p.relative_to(registry.apartment(agent_id)).as_posix()}", p) for p in _life_files(settings, agent_id)]
     experience = settings.filter_workspace_dir / EXPERIENCE_NAME
     if experience.is_file():
         items.append((FILTER_EXPERIENCE_ARC, experience))
@@ -95,11 +102,11 @@ def _sources(settings: Settings) -> list[tuple[str, Path]]:
     return items
 
 
-def export_bundle(settings: Settings, dest: Path, *, origin: str = "") -> dict[str, Any]:
-    """Ghi gói zip ra dest và trả về manifest."""
+def export_bundle(settings: Settings, dest: Path, *, origin: str = "", also: Iterable[str] = ()) -> dict[str, Any]:
+    """Ghi gói zip ra dest và trả về manifest. `also`: kèm đời sống của cả các agent này dù không còn trong sổ."""
     from bot import __version__
 
-    sources = _sources(settings)
+    sources = _sources(settings, also)
     manifest = {
         "origin": origin or socket.gethostname(), "created_at": now_ms(), "version": __version__,
         "layout": LAYOUT_VERSION,
@@ -136,6 +143,9 @@ def _target(settings: Settings, arc: str) -> Path | None:
     elif (len(parts) >= 3 and parts[0] == "agents" and re.fullmatch(r"[a-z][a-z0-9_]{0,31}", parts[1])
           and parts[1] != MAIN_ID and parts[1] not in RESERVED_IDS):
         root, parts = settings.residents_dir / parts[1] / "workspace", parts[1:]
+    elif (len(parts) >= 4 and parts[0] == "life" and re.fullmatch(r"[a-z][a-z0-9_]{0,31}", parts[1])
+          and parts[1] not in RESERVED_IDS and parts[2] in APARTMENT_DATA_DIRS):
+        root, parts = settings.residents_dir / parts[1] / parts[2], parts[2:]
     else:
         return None
     if any(p in SKIP_DIRS for p in parts[1:-1]) or parts[-1].endswith(SKIP_SUFFIXES):
@@ -204,7 +214,8 @@ def import_bundle(settings: Settings, zip_path: Path) -> dict[str, Any]:
     plan = validate_bundle(settings, zip_path)
 
     backup = backup_dir(settings) / f"{now_vn():%Y%m%d-%H%M%S}.zip"
-    export_bundle(settings, backup, origin="sao-luu-truoc-khi-nhan")
+    lives = sorted({info.filename.split("/")[1] for info, _ in plan if info.filename.startswith("life/")})
+    export_bundle(settings, backup, origin="sao-luu-truoc-khi-nhan", also=lives)
     _prune_backups(settings)
 
     wanted = {target.resolve() for _, target in plan}
@@ -237,6 +248,11 @@ def import_bundle(settings: Settings, zip_path: Path) -> dict[str, Any]:
         roots.append((settings.workspace_dir, "workspace"))
     for root, _ in roots:
         for path in _tree(root):
+            if path.resolve() not in wanted:
+                path.unlink(missing_ok=True)
+    # Đời sống của agent: chỉ dọn agent có trong gói, gói của bản cũ không có phần này thì trí nhớ ở đây giữ nguyên.
+    for agent_id in lives:
+        for path in _life_files(settings, agent_id):
             if path.resolve() not in wanted:
                 path.unlink(missing_ok=True)
     for path in (settings.system_dir / PROCESSED_IDS_FILE, settings.filter_workspace_dir / EXPERIENCE_NAME):

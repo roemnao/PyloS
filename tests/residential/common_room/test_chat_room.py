@@ -61,6 +61,15 @@ def room(make_bot):
     room.clock = lambda: room.now
     room.random.uniform = lambda low, high: low
     bot.room = room
+    step = room.tick
+
+    async def tick_and_settle():  # mỗi tick chỉ khởi động các lượt; đợi xếp lượt, nói xong rồi mới xem kết quả
+        await step()
+        await room.settle()
+        await step()
+        await room.settle()
+
+    room.step, room.tick = step, tick_and_settle
     yield room
     call_agent.configure(lambda: False)
 
@@ -244,11 +253,11 @@ async def test_disabled_agents_are_never_woken(room, agent):
     assert "mira" not in agent.spoke
 
 
-async def test_a_model_error_rests_the_room_instead_of_hammering(room, agent):
+async def test_a_model_error_rests_each_agent_instead_of_hammering(room, agent):
     agent.error = RuntimeError("429")
     owner(room, "@Mira @Khoa ơi")
     await ticks(room, 10)
-    assert len(agent.calls) == 1
+    assert len(agent.calls) == 2  # mỗi agent thử một lần rồi tự nghỉ
     agent.error = None
     room.now += 60_000
     await ticks(room, 2)
@@ -295,7 +304,11 @@ async def test_room_agents_only_get_allowed_tools_and_no_user_data(room, agent):
     owner(room, "@Mira ơi")
     await room.tick()
     call = agent.calls[0]
-    assert call["tools"].names() == ["tim_web"]
+    assert call["tools"].names() == ["tim_web", "ghi_nho", "lich_cua_toi"]  # hai cái sau chỉ đụng tới chính Mira
+    room.registry.update("mira", {"autonomy": False})
+    owner(room, "@Mira ơi")
+    await room.tick()
+    assert agent.calls[-1]["tools"].names() == ["tim_web"]
     assert (call["ctx"].is_owner, call["ctx"].huts_dir, call["ctx"].data_dir, call["ctx"].chat_id) == (False, None, None, ROOM_ID)
 
 
@@ -310,14 +323,161 @@ async def test_model_and_thinking_are_per_agent(room, agent):
 async def test_a_restart_keeps_todays_tokens_and_answers_a_fresh_owner_message(room, agent):
     owner(room, "@Mira ơi")
     await room.tick()
+    await room.step()
     owner(room, "@Khoa ơi")  # gửi lúc bot vừa tắt
     again = ChatRoom(room.bot, room.tools)
     assert again.tokens_today() == 10
     await again.tick()
+    await again.settle()
+    await again.tick()
+    await again.settle()
     assert agent.spoke == ["mira", "khoa"]
     third = ChatRoom(room.bot, room.tools)
     await third.tick()
+    await third.settle()
     assert agent.spoke == ["mira", "khoa"]  # đã trả lời rồi thì không trả lời lại
+
+
+# ---------- mỗi agent một dòng việc, một bộ não ----------
+
+
+async def test_agents_speak_at_the_same_time(room, agent):
+    agent.delay = 0.05
+    owner(room, "@Mira @Khoa ơi")
+    await room.step()
+    await asyncio.sleep(0)
+    await room.step()
+    await asyncio.sleep(0.01)
+    assert room.speaking == {"mira", "khoa"} and sorted(agent.spoke) == ["khoa", "mira"]
+    assert any("cũng đang soạn tin cùng lúc" in c["system"] for c in agent.calls)
+    await room.settle()
+    assert len(said(room)) == 3 and not room.speaking
+
+
+async def test_one_slow_agent_does_not_hold_the_others(room, agent):
+    gate = asyncio.Event()
+    plain = agent.reply
+
+    async def reply(system, turns, ctx, **overrides):
+        if ctx.user_id == "mira":
+            await gate.wait()
+        return await plain(system, turns, ctx, **overrides)
+
+    agent.reply = reply
+    owner(room, "@Mira ơi")
+    for text in ("@Khoa một", "@Khoa hai"):
+        owner(room, text)
+        for _ in range(3):
+            await room.step()
+            await asyncio.sleep(0.01)
+            room.now += 1000
+    assert [who for who, _ in said(room)].count("khoa") >= 1 and room.speaking == {"mira"}
+    gate.set()
+    await room.settle()
+    assert said(room)[-1][0] == "mira"
+
+
+async def test_one_agents_error_leaves_the_others_alone(room, agent):
+    plain = agent.reply
+
+    async def reply(system, turns, ctx, **overrides):
+        if ctx.user_id == "mira":
+            agent.calls.append({"ctx": ctx})
+            raise RuntimeError("429")
+        return await plain(system, turns, ctx, **overrides)
+
+    agent.reply = reply
+    owner(room, "@Mira ơi")
+    await room.tick()
+    owner(room, "@Khoa ơi")
+    await ticks(room, 3)
+    assert agent.spoke == ["khoa"] and room.status == "running"
+    assert [a.id for a in room.colleagues(MAIN_ID)] == ["khoa"]
+
+
+async def test_a_file_error_never_leaves_an_agent_stuck_speaking(room, agent, monkeypatch):
+    plain, broken = room.store.messages, [True]
+
+    def messages(n, **kw):
+        if broken and "mira" in room.speaking:
+            broken.clear()
+            raise PermissionError("đang bị giữ")
+        return plain(n, **kw)
+
+    monkeypatch.setattr(room.store, "messages", messages)
+    owner(room, "@Mira ơi")
+    await ticks(room, 2)
+    assert not broken and room.speaking == set()
+    owner(room, "@Mira ơi lần nữa")
+    await ticks(room, 2)
+    assert agent.spoke == ["mira"]
+
+
+async def test_asking_a_resting_agent_says_so(room, agent):
+    room.brains.rest("mira")
+    assert "Mira đang nghỉ" in (await room.ask(MAIN_ID, "Mira", "x"))["error"]
+
+
+async def test_a_message_cleared_while_an_agent_types_is_not_answered(room, agent):
+    agent.delay = 0.05
+    owner(room, "@Mira ơi")
+    await room.step()
+    await asyncio.sleep(0)
+    await room.step()
+    await asyncio.sleep(0.01)
+    room.store.append(OWNER_ID, "Chủ", "", kind="clear")
+    await room.step()
+    await room.settle()
+    assert said(room) == []
+
+
+async def test_an_agent_with_its_own_key_has_its_own_brain_and_quota(room, agent):
+    room_settings.save(room.bot.settings, {"daily_tokens": 5})
+    own, made = RoomAgent(), []
+    room.brains._make = lambda key, settings: made.append(key) or own
+    room.brains.keys.set("mira", "gemini", "test-key-of-mira")
+    owner(room, "@Mira @Khoa ơi")
+    await ticks(room, 2)
+    assert own.spoke == ["mira"] and agent.spoke == ["khoa"] and made == ["test-key-of-mira"]
+    assert room.bot.usage.used_today() == 10 and room.tokens_today() == 10  # chỉ Khoa tính vào hạn mức chung
+    own.says = {"mira": ["vẫn nói được"]}
+    owner(room, "@Khoa @Mira còn đó không")
+    await ticks(room, 3)
+    assert agent.spoke == ["khoa"] and own.spoke == ["mira", "mira"]  # khoá chung hết hạn mức, Mira không bị vạ lây
+    room.registry.update("mira", {"daily_tokens": 15})
+    owner(room, "@Mira nữa")
+    await ticks(room, 3)
+    assert own.spoke == ["mira", "mira"] and len(made) == 1
+    room.brains.keys.set("mira", "gemini", "")
+    assert room.brains.of("mira") is agent and room.brains.blocked(room.registry.get("mira"), 0)
+
+
+async def test_chatting_leaves_tokens_for_the_owner_and_for_private_work(room, agent):
+    room_settings.save(room.bot.settings, {"daily_tokens": 100, "burst_limit": 30})
+    agent.says = {"pylos": ["@Mira tiếp"], "mira": ["@Pylos tiếp"], "khoa": ["có"]}
+    agent.verdict = {"who": ["pylos", "mira"], "when": "now", "reason": "việc"}
+    owner(room, "@Pylos bắt đầu")
+    await ticks(room, 20)
+    talked = len(agent.spoke)
+    assert 3 <= talked <= 6 and "bạn gọi thì vẫn trả lời" in room.status
+    assert room.brains.background_blocked(room.registry.get("khoa"), 100) == ""
+    owner(room, "@Khoa có đó không")
+    await room.tick()
+    assert agent.spoke[-1] == "khoa"
+
+
+async def test_an_own_key_reaches_neither_the_state_file_nor_the_log(room, agent, caplog):
+    import logging
+
+    from pylos.gate.main_gate.logs.log_files import RedactFilter
+    room.brains._make = lambda key, settings: agent
+    room.brains.keys.set("mira", "gemini", "test-key-of-mira")
+    owner(room, "@Mira ơi")
+    await room.tick()
+    assert "test-key" not in room._state_file.path.read_text(encoding="utf-8")
+    record = logging.LogRecord("x", logging.INFO, "f", 1, "lỗi ở key=%s", ("test-key-of-mira",), None)
+    RedactFilter([]).filter(record)
+    assert "test-key" not in record.getMessage()
 
 
 # ---------- goi_agent ----------
@@ -436,6 +596,6 @@ async def test_real_agent_speaks_with_its_own_tools_and_leaves_a_trace(room):
     assert said(room)[-1] == ("mira", "Vàng 80 triệu, @Khoa tính thử nhé") and room.store.messages(1)[0]["to"] == ["khoa"]
     model, config = Models.requests[0]
     declared = [d.name for t in config.tools for d in t.function_declarations or []]
-    assert model == "gemini-rieng" and declared == ["tim_web"]  # không có tool lịch, không có goi_agent
+    assert model == "gemini-rieng" and declared == ["tim_web", "ghi_nho", "lich_cua_toi"]  # không có tool lịch, không có goi_agent
     hut = settings.huts_dir / ROOM_ID
     assert [e["kind"] for e in call_trace.read_day(hut, call_trace.trace_days_of(hut)[0])] == ["agent:mira"]

@@ -8,6 +8,14 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 
+_learned: set[str] = set()  # bí mật biết thêm khi đang chạy (khoá riêng của agent, đổi được mà không khởi động lại)
+
+
+def hide_in_logs(secret: str) -> None:
+    if len(secret) >= 8:  # ngắn quá thì che nhầm chữ thường
+        _learned.add(secret)
+
+
 class RedactFilter(logging.Filter):
     """Thay mọi bí mật (bot token nằm trong URL API, API key...) bằng ***."""
 
@@ -16,18 +24,19 @@ class RedactFilter(logging.Filter):
         self.secrets = [s for s in secrets if s]
 
     def filter(self, record: logging.LogRecord) -> bool:
-        if not self.secrets:
+        secrets = [*self.secrets, *_learned]
+        if not secrets:
             return True
         message = record.getMessage()
         redacted = message
-        for secret in self.secrets:
+        for secret in secrets:
             redacted = redacted.replace(secret, "***")
         if redacted != message:
             record.msg, record.args = redacted, None
         if record.exc_info and not record.exc_text:
             record.exc_text = logging.Formatter().formatException(record.exc_info)
         if record.exc_text:
-            for secret in self.secrets:
+            for secret in secrets:
                 record.exc_text = record.exc_text.replace(secret, "***")
         return True
 
