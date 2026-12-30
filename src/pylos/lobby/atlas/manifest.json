@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798639302.991595,
-    "seen": 1798641473.1291308,
-    "ast_hash": "1b10c5e07e434c3ded8bb143d13f2d18",
+    "mtime": 1798643181.2292473,
+    "seen": 1798643309.3836918,
+    "ast_hash": "1f93ea8a750e4925ddebece05f48ac78",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
@@ -462,9 +462,9 @@
     "semantic_hash": ""
   },
   "src/pylos/lobby/dispatch/updater/auto_update.py": {
-    "mtime": 1798639302.9986186,
-    "seen": 1798641473.1291308,
-    "ast_hash": "c56690c854fceea6a879e3d46fa3a48c",
+    "mtime": 1798643240.9190161,
+    "seen": 1798643309.3826935,
+    "ast_hash": "3e1e936aaf52d3180e8c4c588000ab7f",
     "semantic_hash": ""
   },
   "src/pylos/lobby/office/agent_tools/_example.py": {
@@ -912,9 +912,9 @@
     "semantic_hash": ""
   },
   "tests/lobby/dispatch/test_updater.py": {
-    "mtime": 1798639303.0427427,
-    "seen": 1798641473.1291308,
-    "ast_hash": "b59b856d0ef7c1b97de50febe20e163b",
+    "mtime": 1798643181.2292473,
+    "seen": 1798643309.3836918,
+    "ast_hash": "ca8c083f919f96ffd9c137df2352ab44",
     "semantic_hash": ""
   },
   "tests/lobby/office/test_assign_events.py": {

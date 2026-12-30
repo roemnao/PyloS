@@ -72,6 +72,62 @@ def test_local_changes_conflict_is_reported(repos):
         auto_update.update()
 
 
+def push_map(dev, text, message):
+    folder = dev / auto_update.MAP_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in ("graph.json", "manifest.json", "city.md"):
+        (folder / name).write_text(f"{name} {text}\n", encoding="utf-8")
+    git(dev, "add", ".")
+    git(dev, "commit", "-m", message)
+    git(dev, "push", "origin", "HEAD:main")
+
+
+def test_a_redrawn_map_does_not_block_updates(repos):
+    dev, local = repos
+    push_map(dev, "v1", "Bản đồ")
+    auto_update.update()
+    atlas = local / auto_update.MAP_DIR
+    (atlas / "graph.json").write_text("graphify vẽ lại\n", encoding="utf-8")
+    (atlas / "manifest.json").unlink()
+    git(local, "add", ".")  # đã stage cũng không kẹt
+    (local / "README.md").write_text("sửa tay\n", encoding="utf-8")
+    assert not auto_update.update().changed
+    assert (atlas / "graph.json").read_text(encoding="utf-8") == "graphify vẽ lại\n"  # chưa có code mới: để yên
+
+    push_map(dev, "v2", "Bản đồ mới")
+    assert auto_update.update().changed
+    assert (atlas / "graph.json").read_text(encoding="utf-8") == "graph.json v2\n" and (atlas / "manifest.json").is_file()
+    assert (local / "README.md").read_text(encoding="utf-8") == "sửa tay\n"  # file khác không bị đụng tới
+
+
+def test_handwritten_map_files_are_never_dropped(repos):
+    dev, local = repos
+    push_map(dev, "v1", "Bản đồ")
+    auto_update.update()
+    city = local / auto_update.MAP_DIR / "city.md"
+    city.write_text("chủ viết\n", encoding="utf-8")
+    push_map(dev, "v2", "Bản đồ mới")
+    with pytest.raises(auto_update.UpdateError):
+        auto_update.update()
+    assert city.read_text(encoding="utf-8") == "chủ viết\n"
+
+
+def test_a_redrawn_map_does_not_block_rollback_and_resume(repos, tmp_path):
+    dev, local = repos
+    push_map(dev, "v1", "Bản đồ")
+    auto_update.update()
+    system = tmp_path / "system"
+    good = auto_update.mark_good(system)
+    push_map(dev, "v2", "Hỏng")
+    auto_update.update()
+    graph = local / auto_update.MAP_DIR / "graph.json"
+    graph.write_text("vẽ lại\n", encoding="utf-8")
+    assert auto_update.rollback(system).new == good
+    graph.write_text("vẽ lại lần nữa\n", encoding="utf-8")
+    assert auto_update.resume(system).changed
+    assert graph.read_text(encoding="utf-8") == "graph.json v2\n"
+
+
 def test_unavailable_for_exe_and_non_git(tmp_path, monkeypatch):
     monkeypatch.setattr(auto_update, "is_frozen", lambda: True)
     assert "exe" in auto_update.unavailable_reason()
