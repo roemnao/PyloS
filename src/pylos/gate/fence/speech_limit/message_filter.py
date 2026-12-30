@@ -29,7 +29,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Callable
 
 from pylos.lobby.dispatch.shared.config import SHIFT_PROFILES, Settings
-from pylos.gate.fence.speech_limit.conversation import addressees, aliases, called_people, describe, last_answer, named_people, talking_to_others, transcript
+from pylos.gate.fence.speech_limit.conversation import addressees, aliases, called_people, describe, last_answer, named_people, talking_to_others, transcript, with_bot
 from pylos.gate.fence.speech_limit.text_fold import fold
 from pylos.lobby.dispatch.shared.data_stores import people_in
 from pylos.lobby.dispatch.shared.storage import MODE_ALL
@@ -114,6 +114,7 @@ class Decision:
     profile: str = ""  # routine | reflective | coding | documents; rỗng = không phân loại, dùng model chung
     memory: tuple[str, ...] = ()  # file trí nhớ dài hạn trợ lý cần đọc ở lượt này
     to: str = ""  # bộ lọc AI đoán tin nói với ai (tên, "cả nhóm"); rỗng = không rõ
+    named: bool = False  # tin có tên bot và AI xác nhận là gọi bot: chắc hơn một lần đoán (xem conversation.with_bot)
 
     def as_record(self) -> dict[str, Any]:
         record: dict[str, Any] = {"passed": self.passed, "stage": self.stage, "reason": self.reason}
@@ -121,6 +122,8 @@ class Decision:
             record["profile"] = self.profile
         if self.to:
             record["to"] = self.to
+        if self.named:
+            record["named"] = True
         if self.memory:
             record["memory"] = list(self.memory)
         return record
@@ -343,10 +346,14 @@ class MessageFilter:
         if any(u != self_id for u in addressees(msg, called_people(msg.text or "", names, msg.from_id))):
             return False
         now = msg.date_ms or int(time.time() * 1000)
-        for record in reversed(recent):
+        sure = with_bot(recent, self_id)
+        for index in range(len(recent) - 1, -1, -1):
+            record = recent[index]
             if record.get("role") != "user" or str(record.get("uid")) != msg.from_id:
                 continue
             passed = bool((record.get("filter") or {}).get("passed"))
+            if passed and index not in sure:
+                return False  # chỉ là bộ lọc đoán giữa lúc người khác nói chuyện: chưa chắc là gọi bot
             if passed and 0 <= now - int(record.get("t") or 0) <= MEDIA_CALL_WINDOW_MS:
                 return True
             if any(str(u) != self_id for u in record.get("to") or []):
@@ -381,11 +388,12 @@ class MessageFilter:
             hint += (f"Tin ngay trước tin mới là của {shown[-1].get('name') or 'người khác'}, KHÔNG phải của trợ lý: "
                      "xét trước hết xem tin mới có đang đáp lại câu đó không.\n\n")
         return (f"{held}Ngữ cảnh gần đây trong nhóm (cũ trước, mới sau):\n{context}\n\n{talking}"
-                f"{self._last_reply(msg, recent, names)}\n\n{hint}"
+                f"{self._last_reply(msg, recent, names, self_id)}\n\n{hint}"
                 f"TIN MỚI từ {msg.from_name}{quoted}:\n{text[:1500]}")
 
     @staticmethod
-    def _last_reply(msg: IncomingMessage, recent: list[dict[str, Any]], names: dict[str, str]) -> str:
+    def _last_reply(msg: IncomingMessage, recent: list[dict[str, Any]], names: dict[str, str],
+                    self_id: str = "") -> str:
         """Trợ lý vừa trả lời ai, cách đây bao lâu: để biết tin mới có thể là câu tiếp nối hay không."""
         now = msg.date_ms or int(time.time() * 1000)
         index, uid = last_answer(recent)
@@ -398,6 +406,9 @@ class MessageFilter:
         line = f"Trợ lý{to} lần gần nhất cách đây {max(0, now - at) // 60_000} phút."
         if at and now < at:  # tin gửi trong lúc bot còn đang soạn câu trả lời: chưa thể là hỏi tiếp câu đó
             line += " Tin mới được gửi TRƯỚC khi câu trả lời đó hiện ra, nên không phải là đáp lại nó."
+        if index not in with_bot(recent, self_id):
+            line += (" Lần đó không ai gọi trợ lý, trợ lý tự đoán nên có thể đã chen nhầm: đừng coi nó là bằng chứng rằng "
+                     "người này đang nói với trợ lý.")
         since = len([r for r in recent[index + 1:] if r.get("role") == "user" and str(r.get("uid")) != msg.from_id])
         if since:
             line += f" Từ đó đã có {since} tin của người khác."
@@ -458,5 +469,5 @@ class MessageFilter:
             if is_person:  # tự mâu thuẫn: tin nói với người khác thì không phải nhờ bot
                 return Decision(False, "ai", f"nói với {to}, không nhờ bot", None, tokens, to=to)
             return Decision(True, "ai", reason or "AI xác nhận tin nhờ bot", self.strip_self_mention(text), tokens,
-                            self._profile_of(data) if want else "", self._memory_of(data, catalog))
+                            self._profile_of(data) if want else "", self._memory_of(data, catalog), named=named)
         return Decision(False, "ai", reason or "AI cho là không nhờ bot", None, tokens, to=to)

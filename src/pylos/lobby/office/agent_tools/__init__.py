@@ -58,6 +58,8 @@ class ToolContext:
     web_search: Callable[[str], Awaitable[dict[str, Any]]] | None = None
     # Gemini xem video YouTube (url, câu hỏi) -> {"summary"} hoặc {"error"}. None: chỉ lấy tiêu đề video.
     video_reader: Callable[[str, str], Awaitable[dict[str, Any]]] | None = None
+    # Nhờ agent khác (tên, yêu cầu) -> {"agent", "answer"} hoặc {"error"}. None: lượt này không nhờ được (tool goi_agent).
+    call_agent: Callable[[str, str], Awaitable[dict[str, Any]]] | None = None
     # Ảnh tool tạo ra trong lượt này; Bot gửi vào chat sau khi model trả lời (list nên thêm được dù dataclass frozen).
     outbox: list[OutgoingImage | OutgoingFile] = field(default_factory=list)
 
@@ -98,6 +100,10 @@ class ToolRegistry:
 
     def names(self) -> list[str]:
         return [name for name, tool in self._tools.items() if tool.active]
+
+    def only(self, names: tuple[str, ...]) -> ToolRegistry:
+        """Bộ tool chỉ gồm các tên này: agent trong nhóm chỉ được dùng tool chủ cho phép."""
+        return ToolRegistry([tool for name, tool in self._tools.items() if name in names])
 
     def declarations(self) -> list[dict[str, Any]]:
         return [

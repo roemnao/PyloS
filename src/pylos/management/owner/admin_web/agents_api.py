@@ -1,0 +1,147 @@
+"""API quản lý agent và nhóm chat của họ (trang Agent, trang Nhóm agent).
+
+Trang quản lý và bot là hai tiến trình, nói chuyện qua file: ở đây ghi sổ agent, cài đặt nhóm và tin của chủ; bot tự đọc lại
+trong vòng một giây. Trạng thái (ai đang chờ nói, token hôm nay, quyết định của điều phối viên) do bot ghi, ở đây chỉ đọc.
+Nhân cách (SOUL.md) sửa qua /api/workspace/agents/<id>/<file>.md.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import Body, FastAPI, HTTPException
+
+from pylos.gate.fence.speech_limit.room_coordinator import called_agents
+from pylos.gate.side_gate.vps import bot_process
+from pylos.lobby.dispatch.clock.vietnam_time import now_ms, today_vn
+from pylos.lobby.dispatch.registry.agent_registry import MAX_AGENTS, OWNER_ID, ROOM_TOOLS, SOUL_FILE, AgentRegistry, RegistryError
+from pylos.lobby.dispatch.shared.config import THINKING_LEVELS, Settings
+from pylos.lobby.dispatch.shared.text_files import JsonObjectFile
+from pylos.lobby.dispatch.shared.userdata_paths import AGENTS_ROOM_STATE_FILE
+from pylos.residential.common_room.chat_room import room_settings
+from pylos.residential.common_room.chat_room.room_store import CLEAR, RoomStore
+
+MAX_MESSAGE = 2000
+FIELDS = ("name", "role", "aliases", "model", "thinking", "tools")
+
+
+def _state(settings: Settings) -> dict[str, Any]:
+    """Trạng thái bot ghi lần cuối. Bot không chạy thì không còn ai đang nói hay đang chờ; qua ngày mới thì số token về 0."""
+    state = JsonObjectFile(settings.system_dir / AGENTS_ROOM_STATE_FILE).read()
+    running = bool(bot_process.is_running(settings))
+    if not running:
+        state = {**state, "status": "stopped", "speaking": "", "pending": [], "social_due": 0}
+    if state.get("day") != today_vn():
+        state = {**state, "used": {}}
+    used = {k: v for k, v in (state.get("used") or {}).items() if isinstance(v, dict)}
+    return {
+        "running": running, "status": str(state.get("status") or "starting"), "speaking": str(state.get("speaking") or ""),
+        "pending": state.get("pending") or [], "social_due": int(state.get("social_due") or 0), "hour": int(state.get("hour") or 0),
+        "used": used, "tokens": sum(int(v.get("tokens") or 0) for v in used.values()), "decisions": state.get("decisions") or [],
+    }
+
+
+def _fields(body: dict[str, Any], names: tuple[str, ...]) -> dict[str, Any]:
+    """Chỉ lấy các trường được sửa, đúng kiểu."""
+    found: dict[str, Any] = {}
+    for name in names:
+        if name not in body:
+            continue
+        value = body[name]
+        if name in ("aliases", "tools"):
+            ok = isinstance(value, list) and len(value) <= 20 and all(isinstance(v, str) for v in value)
+        else:
+            ok = isinstance(value, bool) if name == "enabled" else isinstance(value, str)
+        if not ok:
+            raise HTTPException(400, f"Trường {name} không hợp lệ")
+        found[name] = value
+    return found
+
+
+def register(app: FastAPI, ctx: Any) -> None:
+    """`ctx`: AdminContext (đọc lại settings ở mỗi yêu cầu)."""
+
+    @app.get("/api/agents")
+    def list_agents() -> dict[str, Any]:
+        settings = ctx.settings()
+        state = _state(settings)
+        waiting = {str(p.get("agent")) for p in state["pending"] if isinstance(p, dict)}
+        return {
+            "agents": [{
+                **a.as_dict(), "soul": f"main/{SOUL_FILE}" if a.main else f"agents/{a.id}/{SOUL_FILE}",
+                "today": state["used"].get(a.id) or {}, "speaking": state["speaking"] == a.id, "waiting": a.id in waiting,
+            } for a in AgentRegistry(settings).all()],
+            "tools": list(ROOM_TOOLS), "thinking_levels": list(THINKING_LEVELS), "default_model": settings.gemini_model,
+            "max": MAX_AGENTS, "running": state["running"],
+        }
+
+    @app.post("/api/agents")
+    def create_agent(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        fields = _fields(body, (*FIELDS, "soul"))
+        if len(fields.get("soul", "")) > 50_000:
+            raise HTTPException(400, "Nhân cách quá dài")
+        try:
+            return {"agent": AgentRegistry(ctx.settings()).create(**{"name": "", **fields}).as_dict()}
+        except RegistryError as exc:
+            raise HTTPException(400, str(exc)) from None
+
+    @app.patch("/api/agents/{agent_id}")
+    def update_agent(agent_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        fields = _fields(body, (*FIELDS, "enabled"))
+        if not fields:
+            raise HTTPException(400, "Không có gì để sửa")
+        try:
+            return {"agent": AgentRegistry(ctx.settings()).update(agent_id, fields).as_dict()}
+        except RegistryError as exc:
+            raise HTTPException(400, str(exc)) from None
+        except KeyError:
+            raise HTTPException(404, "Không có agent này") from None
+
+    @app.delete("/api/agents/{agent_id}")
+    def delete_agent(agent_id: str) -> dict[str, Any]:
+        try:
+            AgentRegistry(ctx.settings()).remove(agent_id)
+        except RegistryError as exc:
+            raise HTTPException(400, str(exc)) from None
+        except KeyError:
+            raise HTTPException(404, "Không có agent này") from None
+        return {"ok": True}
+
+    # ---------- nhóm chat ----------
+
+    @app.get("/api/room")
+    def read_room(n: int = 150) -> dict[str, Any]:
+        settings = ctx.settings()
+        # Việc giao nhau có thể trích lời người dùng Zalo: ẩn cùng công tắc với trang Hội thoại.
+        messages = RoomStore(settings.huts_dir).messages(max(1, min(n, 500)), tasks=settings.admin_show_history)
+        return {
+            "messages": messages, "state": _state(settings), "settings": room_settings.load(settings).as_dict(),
+            "ranges": {k: list(v) for k, v in room_settings.RANGES.items()},
+            "agents": [{"id": a.id, "name": a.name, "enabled": a.enabled} for a in AgentRegistry(settings).all()], "now": now_ms(),
+        }
+
+    @app.post("/api/room/messages")
+    def post_message(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        text = body.get("text")
+        if not isinstance(text, str) or not text.strip() or len(text) > MAX_MESSAGE:
+            raise HTTPException(400, f"Tin phải có nội dung và không quá {MAX_MESSAGE} ký tự")
+        settings = ctx.settings()
+        to = called_agents(text, AgentRegistry(settings).active(), OWNER_ID)
+        return {"message": RoomStore(settings.huts_dir).append(OWNER_ID, "Chủ", text.strip(), to=to)}
+
+    @app.delete("/api/room/messages")
+    def clear_room() -> dict[str, Any]:
+        RoomStore(ctx.settings().huts_dir).append(OWNER_ID, "Chủ", "", kind=CLEAR)
+        return {"ok": True}
+
+    @app.put("/api/room/settings")
+    def write_room_settings(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        for name, value in body.items():
+            kind = bool if name == "paused" else int
+            if name != "paused" and name not in room_settings.RANGES:
+                raise HTTPException(400, f"Không có cài đặt {name}")
+            if type(value) is not kind:
+                raise HTTPException(400, f"Cài đặt {name} không hợp lệ")
+        if not body:
+            raise HTTPException(400, "Không có gì để lưu")
+        return {"settings": room_settings.save(ctx.settings(), body).as_dict()}

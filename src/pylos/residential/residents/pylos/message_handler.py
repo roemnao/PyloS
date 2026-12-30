@@ -16,6 +16,7 @@ from pylos.residential.residents.pylos import Agent, PromptBuilder, ToolContext,
 from pylos.gate.fence.speech_limit.conversation import addressees, called_people, transcript
 from pylos.gate.side_gate.owner_commands.owner_commands import CommandHandler, parse_reply_command
 from pylos.lobby.dispatch.permissions.roles import LEADER, OWNER, role_of
+from pylos.lobby.dispatch.registry.agent_registry import MAIN_ID
 from pylos.lobby.dispatch.shared.config import Settings
 from pylos.gate.fence.speech_limit.message_filter import Decision, MessageFilter
 from pylos.gate.main_gate.zalo.mention_tags import add_tags
@@ -165,6 +166,7 @@ class Bot:
         self._send_locks: dict[str, asyncio.Lock] = {}  # hai câu trả lời cùng chat không xen kẽ
         self._archive_tasks: dict[str, asyncio.Task[None]] = {}  # đang tóm tắt + cất memorydata ngày cũ của chat
         self._archive_failures: dict[str, tuple[int, float]] = {}  # chat -> (số lần tóm tắt lỗi, monotonic được thử lại)
+        self.room: Any = None  # nhóm agent (common_room/chat_room), command_line gắn vào khi bot chạy thật
         self.reviewer = SelfReviewer(self, ReviewState(data / EVALUATION_STATE_FILE))  # /evaluate, /adapt
         self.commands.extra_status = self._status_lines
 
@@ -754,13 +756,18 @@ class Bot:
         is_owner = self._is_owner(msg.from_id)
         role = self._role(msg, is_owner)
         self_id, _ = self._self_identity()
+        colleagues = self.room.colleagues(MAIN_ID) if self.room is not None else []
+
+        async def call_agent(target: str, request: str) -> dict[str, Any]:
+            return await self.room.ask(MAIN_ID, target, request)
+
         ctx = ToolContext(
             msg.chat_id, msg.from_id, msg.from_name, is_owner, self.settings.data_dir, self.settings.huts_dir,
             is_group=msg.is_group, chat_name=self._chat_name(msg), message_id=msg.message_id,
             message_text=self._message_text(msg),
             mentions=tuple(m for m in msg.mentions if m != self_id), members=members, self_id=self_id,
             can_assign=role in (LEADER, OWNER), role=role, web_search=self._web_search(),
-            video_reader=self._video_reader(),
+            video_reader=self._video_reader(), call_agent=call_agent if colleagues else None,
             teams=({k: list(t["members"]) for k, t in self.groups.get(msg.chat_id).teams.items()} if msg.is_group else {}),
         )
         team_names = [t["name"] for t in self.groups.get(msg.chat_id).teams.values()] if msg.is_group else []
@@ -768,7 +775,8 @@ class Bot:
         if decision is not None and decision.memory and self.settings.long_term_memory:
             long_term = self.long_memory.read(msg.chat_id, decision.memory, self.settings.long_term_memory_chars)
         system = self.prompts.build(is_group=msg.is_group, tool_names=self.tool_names, members=list(members.values()),
-                                    sender_role=role, team_names=team_names, long_term=long_term)
+                                    sender_role=role, team_names=team_names, long_term=long_term,
+                                    colleagues=[(a.name, a.role) for a in colleagues])
 
         was_over = self._over_budget()
         overrides = self._model_for(msg, decision) if decision is not None else {}

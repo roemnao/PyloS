@@ -9,6 +9,8 @@ const PAGES = [
   ["overview", "Tổng quan"],
   ["servers", "Máy chủ"],
   ["groups", "Nhóm"],
+  ["agents", "Agent"],
+  ["room", "Nhóm agent"],
   ["history", "Hội thoại"],
   ["trace", "Phiên Gemini"],
   ["workspace", "Chỉ dẫn"],
@@ -773,9 +775,11 @@ async function renderHistory(main) {
 
 const TRACE_KINDS = {
   filter: "Bộ lọc", profile: "Bộ lọc (chọn mức)", reply: "Pylos", summarize: "Tóm tắt",
-  review: "Tự đánh giá", search: "Tìm web", video: "Xem video",
+  review: "Tự đánh giá", search: "Tìm web", video: "Xem video", coordinator: "Điều phối viên",
 };
-const TRACE_GROUPS = { filter: ["filter", "profile"], reply: ["reply"], other: ["summarize", "review", "search", "video"] };
+// Lượt nói của một agent trong nhóm agent: kind = "agent:<id>".
+const traceKind = (kind) => TRACE_KINDS[kind] || (kind || "").replace(/^agent:/, "Agent ");
+const TRACE_GROUPS = { filter: ["filter", "profile", "coordinator"], reply: ["reply"], other: ["summarize", "review", "search", "video"] };
 
 function tracePartText(part) {
   if (part.text !== undefined) return part.text;
@@ -819,7 +823,7 @@ function traceCall(chatId, day, call) {
   let loaded = false;
   const details = h("details", { class: "trace-call" },
     h("summary", {},
-      h("span", { class: `pill small ${call.error ? "off" : call.kind === "reply" ? "warn" : ""}`, text: TRACE_KINDS[call.kind] || call.kind }),
+      h("span", { class: `pill small ${call.error ? "off" : call.kind === "reply" ? "warn" : ""}`, text: traceKind(call.kind) }),
       h("span", { class: "muted small", text: `${timeText(call.t)} · ${call.model}${call.thinking ? ` (${call.thinking})` : ""} · ${traceTokens(call)} · ${num(call.ms)} ms` }),
       h("span", { class: "trace-out", text: call.error || call.output || "" })),
     body);
@@ -866,7 +870,7 @@ async function renderTrace(main) {
     chats.map((c) => h("option", { value: c.chat_id, selected: c.chat_id === view.chat, text: `${c.label || "Nhóm"} · ${c.chat_id.slice(0, 10)}…` })));
   const daySelect = h("select", { "aria-label": "Ngày", onchange: (e) => { view.day = e.target.value; load(true); } });
   const groupSelect = h("select", { "aria-label": "Loại", onchange: (e) => { view.group = e.target.value; load(true); } },
-    [["", "Tất cả"], ["filter", "Bộ lọc"], ["reply", "Pylos"], ["other", "Khác"]].map(([value, text]) =>
+    [["", "Tất cả"], ["filter", "Bộ lọc"], ["reply", "Pylos, agent"], ["other", "Khác"]].map(([value, text]) =>
       h("option", { value, text, selected: value === view.group })));
   const live = h("input", { type: "checkbox", checked: view.live, onchange: (e) => { view.live = e.target.checked; } });
 
@@ -880,7 +884,7 @@ async function renderTrace(main) {
     lastKey = key;
     daySelect.replaceChildren(...data.days.map((d, i) =>
       h("option", { value: i ? d : "", text: d, selected: d === data.date })));
-    const calls = data.calls.filter((c) => !view.group || TRACE_GROUPS[view.group].includes(c.kind));
+    const calls = data.calls.filter((c) => !view.group || TRACE_GROUPS[view.group].includes(c.kind) || (view.group === "reply" && c.kind.startsWith("agent:")));
     const blocks = [];  // các lần gọi liền nhau của cùng một tin
     for (const call of calls) {
       const prev = blocks[blocks.length - 1];
@@ -910,12 +914,18 @@ async function renderTrace(main) {
 
 // ---------- Chỉ dẫn (mọi file .md trong workspace) ----------
 
-// id từ server: "SYSTEM", "MEMORY", "main/<file>.md", "filter/<file>.md"
+// id từ server: "SYSTEM", "MEMORY", "main/<file>.md", "filter/<file>.md", "agents/<id>/<file>.md"
 function workspaceTitle(id) {
   if (id === "SYSTEM") return ["SYSTEM.md", "Tính cách", "Vai trò, giọng điệu và quy tắc trả lời."];
   if (id === "MEMORY") return ["MEMORY.md", "Ghi nhớ", "Điều trợ lý cần nhớ lâu dài. Được đưa vào prompt như dữ liệu tham khảo, không phải mệnh lệnh."];
   const [bot, ...rest] = id.split("/");
+  if (bot === "agents") {
+    return [rest.slice(1).join("/"), `Agent ${rest[0]}`, `Nhân cách và cách làm việc của agent ${rest[0]}, dùng trong nhóm agent.`];
+  }
   const file = rest.join("/");
+  if (bot === "filter" && file === "COORDINATOR.md") {
+    return [file, "Điều phối nhóm agent", "Cách bot lọc quyết định agent nào nói tiếp, và nói liền hay nói sau."];
+  }
   const who = bot === "filter" ? "Bot lọc" : "Bot chính";
   const hint = file.toLowerCase() === "experience.md"
     ? `Lỗi cũ do /evaluate ${bot} ghi. Xoá mục ghi sai ở đây.`
@@ -1275,6 +1285,8 @@ const RENDERERS = {
   overview: renderOverview,
   servers: renderServers,
   groups: renderGroups,
+  agents: renderAgents,  // agents_page.js
+  room: renderRoom,
   history: renderHistory,
   trace: renderTrace,
   workspace: (main) => renderWorkspace(main, "SYSTEM"),

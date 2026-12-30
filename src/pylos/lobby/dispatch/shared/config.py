@@ -10,7 +10,7 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
-from pylos.lobby.dispatch.shared.userdata_paths import APP_HOME, APP_NAME, DATA_REL, ENV_FILE, ENV_REL, FILTER_WORKSPACE_REL, HUTS_REL, LOGS_REL, SESSION_REL, SYSTEM_FILE_REL, SYSTEM_REL, WORKSPACE_REL, app_home, is_frozen
+from pylos.lobby.dispatch.shared.userdata_paths import APP_HOME, APP_NAME, DATA_REL, ENV_FILE, ENV_REL, FILTER_WORKSPACE_REL, HUTS_REL, LOGS_REL, RESIDENTS_REL, SESSION_REL, SYSTEM_FILE_REL, SYSTEM_REL, WORKSPACE_REL, app_home, is_frozen
 
 # Giữ tên PROJECT_ROOT cho code cũ; khi chạy từ exe nó là thư mục chứa exe.
 PROJECT_ROOT = APP_HOME
@@ -111,6 +111,8 @@ class Settings:
     filter_model: str = ""
     # Căn hộ của bot lọc: mọi .md/.txt trong đây là chỉ dẫn cho bộ lọc AI (thiếu thì dùng chỉ dẫn mặc định trong code)
     filter_workspace_dir: Path = Path(FILTER_WORKSPACE_REL)
+    # Nơi có căn hộ của các agent khác: <residents_dir>/<id>/workspace/SOUL.md
+    residents_dir: Path = Path(RESIDENTS_REL)
     filter_context_lines: int = 15
     memorydata_keep: int = 5000
     evaluate_messages: int = 50  # /evaluate: số tin gần nhất bot đọc lại
@@ -272,6 +274,7 @@ class Settings:
             filter_ai=_bool(env, "FILTER_AI", True),
             filter_model=env.get("FILTER_MODEL", "").strip(),
             filter_workspace_dir=path("FILTER_WORKSPACE_DIR", FILTER_WORKSPACE_REL),
+            residents_dir=path("RESIDENTS_DIR", RESIDENTS_REL),
             filter_context_lines=_int(env, "FILTER_CONTEXT_LINES", 15),
             memorydata_keep=_int(env, "MEMORYDATA_KEEP", 5000),
             evaluate_messages=_int(env, "EVALUATE_MESSAGES", 50, minimum=1),

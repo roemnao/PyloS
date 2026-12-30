@@ -84,6 +84,11 @@
    "group": "residential"
   },
   {
+   "id": "residential/common_room",
+   "name": "Phòng sinh hoạt chung",
+   "group": "residential"
+  },
+  {
    "id": "outside/entry",
    "name": "Lối vào bot",
    "group": "outside"
@@ -154,6 +159,10 @@
   {
    "prefix": "src/pylos/residential/",
    "region": "residential/residents"
+  },
+  {
+   "prefix": "src/pylos/residential/common_room/",
+   "region": "residential/common_room"
   },
   {
    "prefix": "src/pylos/gate/fence/",
