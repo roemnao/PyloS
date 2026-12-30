@@ -25,6 +25,8 @@ RESERVED_IDS = {"filter", "main", OWNER_ID, "system", "all", "agents", "con", "n
 # Công cụ agent được dùng trong nhóm: chỉ đọc web, không đụng tới dữ liệu của người dùng Zalo.
 ROOM_TOOLS = ("tim_web", "doc_trang_web")
 MAX_AGENTS = 12
+MAX_DAILY_TOKENS = 5_000_000
+EDITABLE = ("name", "role", "aliases", "enabled", "model", "thinking", "tools", "autonomy", "grow", "daily_tokens")
 SOUL_FILE = "SOUL.md"
 
 
@@ -42,6 +44,9 @@ class AgentProfile:
     model: str = ""  # rỗng: model chung
     thinking: str = ""  # rỗng: mức chung
     tools: tuple[str, ...] = ()
+    autonomy: bool = True  # sống theo lịch riêng (đồng hồ trung tâm gọi): giờ của mình, tự xem lại, mơ, thử cách mới
+    grow: bool = True  # được tự sửa phần tính cách tự phát triển (persona/); tắt thì chỉ nhớ và tự chấm
+    daily_tokens: int = 60_000  # token mỗi ngày của riêng agent này; 0 = không giới hạn riêng
 
     @property
     def main(self) -> bool:
@@ -75,6 +80,13 @@ def _strings(value: Any) -> list[str]:
     return [str(v) for v in value] if isinstance(value, (list, tuple)) else []
 
 
+def _tokens(value: Any) -> int:
+    try:
+        return max(0, min(MAX_DAILY_TOKENS, int(value)))
+    except (TypeError, ValueError):
+        return AgentProfile.daily_tokens
+
+
 def _parse(data: Any) -> AgentProfile | None:
     if not isinstance(data, dict) or not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", str(data.get("id") or "")):
         return None
@@ -86,7 +98,8 @@ def _parse(data: Any) -> AgentProfile | None:
         tuple(a for a in (_line(a, 30) for a in _strings(data.get("aliases"))[:8]) if a),
         bool(data.get("enabled", True)), _line(data.get("model"), 80),
         thinking if thinking in THINKING_LEVELS else "",
-        tuple(t for t in ROOM_TOOLS if t in _strings(data.get("tools"))))
+        tuple(t for t in ROOM_TOOLS if t in _strings(data.get("tools"))),
+        bool(data.get("autonomy", True)), bool(data.get("grow", True)), _tokens(data.get("daily_tokens")))
 
 
 class AgentRegistry:
@@ -119,6 +132,10 @@ class AgentRegistry:
 
     def workspace(self, agent_id: str) -> Path:
         return self.settings.workspace_dir if agent_id == MAIN_ID else self.settings.residents_dir / agent_id / "workspace"
+
+    def apartment(self, agent_id: str) -> Path:
+        """Căn hộ của agent: trí nhớ, tính cách tự phát triển, lịch riêng (cả agent chính) nằm ở đây, ngoài workspace."""
+        return self.settings.residents_dir / agent_id
 
     def soul(self, agent_id: str) -> str:
         try:
@@ -170,7 +187,7 @@ class AgentRegistry:
         if current is None:
             raise KeyError(agent_id)
         fields = {k: v for k, v in changes.items()
-                  if k in ("name", "role", "aliases", "enabled", "model", "thinking", "tools") and v is not None}
+                  if k in EDITABLE and v is not None}
         updated = _parse({**current.as_dict(), **fields})
         if updated is None:
             raise RegistryError("Agent phải có tên.")

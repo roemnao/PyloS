@@ -82,8 +82,8 @@ through the lobby.**
 |---|---|---|---|
 | `library` | Toà thư viện | knowledge and skills written or vetted by the owner | All bots read; managers and owner write |
 | `atlas` | Toà bản đồ | the city description, the zoning file and the map drawer (see below) | All bots read; managers and owner write |
-| `dispatch` | Toà điều phối | message bus, shared clock (Vietnam time), bot registry, job queue, envelope log, permissions (roles), scheduler, start/stop | Owner only |
-| `office` | Toà văn phòng | plugins (drawing, documents, code), agent tools (including `tao_anh`, which makes an image and queues it for sending, and `tao_tai_lieu`/`sua_tai_lieu`/`doc_tai_lieu`/`ds_tai_lieu`, which create, edit and read `.docx`/`.md`/`.txt` files kept in each hut's `docs/` folder; the `documents` plugin holds the reader, writer and editor), `model_calls` (which key may call which model: `model_keys.md` lists variable names only, never secret values; one provider per file), and the `warehouse` where generated files are stored by type | Bots use; only the owner adds or changes plugins |
+| `dispatch` | Toà điều phối | message bus, shared clock (Vietnam time), bot registry, job queue, envelope log, permissions (roles), `scheduler` (the **central clock**, see "Agents live on their own" in 2.4), start/stop | Owner only |
+| `office` | Toà văn phòng | plugins (drawing, documents, code), agent tools (including `tao_anh`, which makes an image and queues it for sending, and `tao_tai_lieu`/`sua_tai_lieu`/`doc_tai_lieu`/`ds_tai_lieu`, which create, edit and read `.docx`/`.md`/`.txt` files kept in each hut's `docs/` folder; the `documents` plugin holds the reader, writer and editor), `model_calls` (which key may call which model: `model_keys.md` lists variable names only, never secret values; one provider per file; `agent_brains.py` gives each agent its own key, quota and error rest), `growth` (how an agent reviews itself, remembers and tries out changes to its own character), and the `warehouse` where generated files are stored by type | Bots use; only the owner adds or changes plugins |
 
 **The map has two layers.**
 - *Detailed map* — the graphify knowledge graph (`graphify-out/graph.json`): every symbol of the code and the links
@@ -114,7 +114,9 @@ Inside a bot's apartment:
 | Folder | Holds |
 |---|---|
 | `workspace/` | the bot's own documents (`SOUL.md`: who it is and how it answers, `MEMORY.md`: long-term notes, anything else you drop in). The bot reads **every** `.md`/`.txt` file here (hidden folders such as `.backup/` excluded); `MEMORY.md` is read as data, the rest as instructions. Tracked by git |
-| `persona/` | voice and habits (the bot may tune these); the bot's *rules* are not editable by the bot |
+| `persona/` | voice and habits the bot tunes by itself: `growth.md` (short lines read after `SOUL.md`), `versions.txt` (every version, append-only), `experiments.txt` (what was tried, scores, kept or not), `progress.txt` (self-review scores). The bot's *rules* and the owner's `SOUL.md` are not editable by the bot. Ignored by git |
+| `schedule/` | `jobs.txt`: the bot's own cron jobs, read by the central clock. Ignored by git |
+| `memory/diary.txt`, `memory/experience.md` | what the bot did on its own; mistakes it found in its own room messages |
 | `bookshelf/` | versioned copies of library documents |
 | `memory/muscle/` | skills distilled from the bookshelf or written by the bot; retuned weekly from the manager's score, rolled back if the score drops |
 | `memory/short_term/` | fresh material from recent activity and reading, kept until the next *dream* |
@@ -124,6 +126,21 @@ Inside a bot's apartment:
 **Dream** (mơ): restructures short-term memory into long-term. Runs nightly, when the bot is idle, or when short-term
 memory reaches a threshold. A script filters first; the LLM handles the rest. An item moves to long-term when it has
 been met N times or the bot rates it important.
+
+**Agents live on their own.** Each agent has its own API key (optional, `management/owner/secrets/agent_keys.txt`), daily quota,
+schedule, memory and character, and runs as its own task: one agent being slow, failing or out of quota does not hold another.
+They still share one process, and agents without a key of their own share the common key.
+
+- **Central clock** (`lobby/dispatch/scheduler/central_clock.py`): agents never loop by themselves. Each one writes its schedule in its
+  apartment; the clock reads all of them and wakes the right agent on time. One job at a time per agent, agents in parallel, never
+  twice for the same time, catch-up after a restart if not too late. An agent may add up to 5 jobs of its own (tool `lich_cua_toi`).
+- **Default jobs**: free time (3 a day), self-review (evening), dream (night), one experiment (Monday, Wednesday, Friday night).
+- **Evaluate → memory → experiment → soul**: the self-review scores three things (character, understanding of context, avoiding mistakes)
+  and leaves notes; the dream turns notes into long-term memory; the experiment proposes ONE change, lets the old and the new version
+  answer the same situations, and a blind judge scores both and guesses who wrote them. Code decides: kept only when clearly better and
+  no score drops. A kept version whose live scores then fall is rolled back.
+- **Quota**: 40% of a daily quota is for this private work, the rest for chatting; a call from the owner may use all of it.
+- The owner sees and edits all of it on the admin page (Agent), and can switch it off per agent ("Sống theo lịch riêng", "Tự sửa tính cách").
 
 **Nobody else enters a bot's apartment** except the owner.
 
@@ -143,7 +160,7 @@ Zalo → main_gate → fence → lobby (dispatch) → residents/<bot> → lobby 
   a message lands in the room → fence (speech_limit/room_coordinator, the filter bot) decides who speaks and when → that agent reads the last lines and says ONE message
   ```
 
-  Agents never poll the room; only the coordinator wakes them. Work (someone is waiting) is answered at once. Small talk waits
+  Agents never poll the room; only the coordinator wakes them, and several agents may be answering at the same time. Work (someone is waiting) is answered at once. Small talk waits
   40-120 s, several calls are merged into one turn, and at most one agent is picked. Limits: replies in a row, messages per
   hour, tokens per day (also counted in the system-wide budget). The owner reads, writes, pauses and tunes the room on the admin page.
 - An agent in the middle of a job asks another with the tool `goi_agent` and gets the answer in the same turn (at most two

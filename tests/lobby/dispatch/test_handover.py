@@ -147,6 +147,47 @@ def test_agents_and_their_personas_travel(tmp_path, clean_env, running):
         assert handover._target(dst, bad) is None, bad
 
 
+def test_an_agents_life_travels_but_never_its_keys(tmp_path, clean_env, running):
+    from pylos.lobby.dispatch.registry.agent_registry import AgentRegistry
+    from pylos.lobby.dispatch.scheduler.schedule_book import ScheduleBook
+    from pylos.lobby.office.growth.apartment_store import Apartment
+    from pylos.lobby.office.model_calls.agent_keys import AgentKeys
+
+    _, src = make_side(tmp_path / "a", LOCAL_TOKEN)
+    _, dst = make_side(tmp_path / "b", VPS_TOKEN)
+    place = {s: {a: AgentRegistry(s).apartment(a) for a in ("pylos", "mira", "khoa")} for s in (src, dst)}
+    for agent in ("pylos", "mira"):
+        Apartment(place[src][agent]).save_growth([f"nét riêng của {agent}"], by="self", reason="")
+        Apartment(place[src][agent]).note(f"trí nhớ của {agent}")
+    ScheduleBook(place[src]["mira"], "mira").add(title="Đọc", when="8:00", prompt="x")
+    AgentKeys(src.agent_keys_file).set("mira", "gemini", "test-key-of-mira")
+    Apartment(place[dst]["mira"]).write_diary("cũ", "chỉ có ở bên nhận")
+    Apartment(place[dst]["khoa"]).note("Khoa không có trong gói")
+
+    bundle = tmp_path / "bundle.zip"
+    handover.export_bundle(src, bundle)
+    with zipfile.ZipFile(bundle) as zf:
+        assert not any("agent_keys" in n or b"test-key-of-mira" in zf.read(n) for n in zf.namelist())
+    handover.import_bundle(dst, bundle)
+    for agent in ("pylos", "mira"):
+        assert Apartment(place[dst][agent]).growth() == [f"nét riêng của {agent}"]
+        assert Apartment(place[dst][agent]).notes.count_lines() == 1
+    assert any(j.title == "Đọc" for j in ScheduleBook(place[dst]["mira"], "mira").jobs())
+    assert Apartment(place[dst]["mira"]).diary.read_all() == [] and Apartment(place[dst]["khoa"]).notes.count_lines() == 1
+    backup = next((dst.system_dir / "handover_backups").glob("*.zip"))
+    with zipfile.ZipFile(backup) as zf:
+        assert "life/mira/memory/diary.txt" in zf.namelist()
+    AgentRegistry(dst).remove("mira")  # agent đã xoá: trí nhớ vẫn trên máy, nhận gói đè lên thì cũng phải có bản sao lưu
+    Apartment(place[dst]["mira"]).write_diary("cũ", "của agent đã xoá")
+    handover.import_bundle(dst, bundle)
+    backup = max((dst.system_dir / "handover_backups").glob("*.zip"), key=lambda p: p.stat().st_mtime)
+    with zipfile.ZipFile(backup) as zf:
+        assert "life/mira/memory/diary.txt" in zf.namelist()
+    for bad in ("life/mira/workspace/SOUL.md", "life/mira/memory", "life/filter/memory/x.txt", "life/../memory/x.txt", "life/mira/memory/../../x.py",
+                "life/Mira/memory/x.txt", "life/mira/__init__.py"):
+        assert handover._target(dst, bad) is None, bad
+
+
 def test_import_refused_while_bot_running(tmp_path, clean_env, running):
     _, src = make_side(tmp_path / "a", LOCAL_TOKEN)
     _, dst = make_side(tmp_path / "b", VPS_TOKEN)

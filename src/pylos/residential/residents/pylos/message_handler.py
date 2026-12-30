@@ -563,18 +563,23 @@ class Bot:
 
     GROUNDING_COOLDOWN = 3600  # Gemini báo hết hạn mức Google Search (429): nghỉ 1 giờ rồi mới thử lại
 
-    def _web_search(self) -> Any:
+    def _web_search(self, brain: Any = None, tavily_key: str = "", spend: Any = None) -> Any:
         """Hàm tìm web cho tool tim_web (ToolContext.web_search); None nếu không có nguồn tìm nào hoặc đang tắt.
 
         Nguồn (WEB_SEARCH_PROVIDER): gemini = Google Search của Gemini; tavily = Tavily (TAVILY_API_KEY);
         brave = Brave Search API (BRAVE_API_KEY); auto = Gemini trước, Gemini lỗi hoặc hết hạn mức (429) thì lần lượt
-        Tavily rồi Brave (nguồn nào có khoá), và nghỉ Gemini 1 giờ sau lỗi 429."""
+        Tavily rồi Brave (nguồn nào có khoá), và nghỉ Gemini 1 giờ sau lỗi 429.
+
+        Agent trong nhóm có khoá riêng: `brain` (Gemini của nó) và `tavily_key` được dùng trước, không tính vào số lượt tìm chung
+        và không bị ảnh hưởng khi nguồn chung hết hạn mức. `spend(token)`: nơi cộng token, mặc định là hạn mức chung."""
         settings = self.settings
         if not settings.web_tools or not settings.web_search:
             return None
         provider = settings.web_search_provider
-        gemini = getattr(self.agent, "search", None) if provider in ("auto", "gemini") else None
-        backups = [(name, func, key) for name, func, key in (
+        owner = self if brain is None else brain  # ai giữ mốc "Google Search hết hạn mức"
+        gemini = getattr(brain or self.agent, "search", None) if provider in ("auto", "gemini") else None
+        own = [("Tavily", web_reader.tavily_search, tavily_key)] if tavily_key and provider in ("auto", "tavily") else []
+        backups = own + [(name, func, key) for name, func, key in (
             ("Tavily", web_reader.tavily_search, settings.tavily_api_key),
             ("Brave Search", web_reader.brave_search, settings.brave_api_key),
         ) if key and provider in ("auto", name.split()[0].lower())]
@@ -583,15 +588,18 @@ class Bot:
 
         async def run(query: str) -> dict[str, Any]:
             limit = self.settings.web_search_per_day
-            if limit > 0 and self.web_searches.today() >= limit:
+            full = limit > 0 and self.web_searches.today() >= limit
+            if full and brain is None and not own:
                 return {"error": "Hôm nay đã dùng hết lượt tìm web, mai thử lại nhé."}
             problems = []
-            if gemini is not None and time.monotonic() >= self._grounding_off_until:
+            if full and brain is None:
+                problems.append("đã dùng hết lượt tìm web chung hôm nay")
+            elif gemini is not None and time.monotonic() >= getattr(owner, "_grounding_off_until", 0.0):
                 try:
                     result, tokens = await gemini(query)
                 except Exception as exc:  # noqa: BLE001 - lỗi tìm kiếm báo cho model, không làm sập lượt trả lời
                     if getattr(exc, "code", None) == 429:
-                        self._grounding_off_until = time.monotonic() + self.GROUNDING_COOLDOWN
+                        owner._grounding_off_until = time.monotonic() + self.GROUNDING_COOLDOWN
                         log.warning("Gemini Google Search hết hạn mức (429): nghỉ %d phút%s", self.GROUNDING_COOLDOWN // 60,
                                     ", dùng " + "/".join(b[0] for b in backups) if backups
                                     else "; thêm TAVILY_API_KEY để có nguồn tìm dự phòng")
@@ -600,20 +608,28 @@ class Bot:
                         log.warning("Gemini Google Search lỗi: %s: %s", type(exc).__name__, str(exc)[:150])
                         problems.append("Google Search của Gemini đang lỗi")
                 else:
-                    self.web_searches.incr()
-                    self.usage.add(tokens)  # tìm web cũng tốn token: tính vào hạn mức ngày
-                    self.stats.incr("tokens", tokens)
+                    if brain is None:
+                        self.web_searches.incr()
+                    if spend is not None:
+                        spend(tokens)
+                    else:
+                        self.usage.add(tokens)  # tìm web cũng tốn token: tính vào hạn mức ngày
+                        self.stats.incr("tokens", tokens)
                     return result
             elif gemini is not None:
                 problems.append("Google Search của Gemini đang tạm nghỉ do hết hạn mức")
-            for name, func, key in backups:
+            for index, (name, func, key) in enumerate(backups):
+                private = index < len(own)
+                if full and not private:
+                    break
                 try:
                     result = await func(query, key)
                 except web_reader.SearchError as exc:
                     log.warning("%s lỗi: %s", name, exc)
                     problems.append(str(exc))
                 else:
-                    self.web_searches.incr()
+                    if not private:
+                        self.web_searches.incr()
                     return result
             return {"error": "Chưa tìm web được (" + "; ".join(problems or ["không có nguồn tìm"]) + "). "
                              "Hãy nói thật với người dùng là chưa tìm được; nếu họ có link thì nhờ gửi link để đọc."}

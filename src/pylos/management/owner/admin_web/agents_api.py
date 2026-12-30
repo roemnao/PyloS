@@ -14,15 +14,18 @@ from fastapi import Body, FastAPI, HTTPException
 from pylos.gate.fence.speech_limit.room_coordinator import called_agents
 from pylos.gate.side_gate.vps import bot_process
 from pylos.lobby.dispatch.clock.vietnam_time import now_ms, today_vn
-from pylos.lobby.dispatch.registry.agent_registry import MAX_AGENTS, OWNER_ID, ROOM_TOOLS, SOUL_FILE, AgentRegistry, RegistryError
+from pylos.lobby.dispatch.registry.agent_registry import (
+    MAX_AGENTS, MAX_DAILY_TOKENS, OWNER_ID, ROOM_TOOLS, SOUL_FILE, AgentRegistry, RegistryError)
 from pylos.lobby.dispatch.shared.config import THINKING_LEVELS, Settings
 from pylos.lobby.dispatch.shared.text_files import JsonObjectFile
 from pylos.lobby.dispatch.shared.userdata_paths import AGENTS_ROOM_STATE_FILE
+from pylos.lobby.office.model_calls.agent_keys import AgentKeys
 from pylos.residential.common_room.chat_room import room_settings
 from pylos.residential.common_room.chat_room.room_store import CLEAR, RoomStore
 
 MAX_MESSAGE = 2000
-FIELDS = ("name", "role", "aliases", "model", "thinking", "tools")
+FIELDS = ("name", "role", "aliases", "model", "thinking", "tools", "autonomy", "grow", "daily_tokens")
+KINDS = {"enabled": bool, "autonomy": bool, "grow": bool, "daily_tokens": int}  # trường khác: chuỗi
 
 
 def _state(settings: Settings) -> dict[str, Any]:
@@ -30,14 +33,16 @@ def _state(settings: Settings) -> dict[str, Any]:
     state = JsonObjectFile(settings.system_dir / AGENTS_ROOM_STATE_FILE).read()
     running = bool(bot_process.is_running(settings))
     if not running:
-        state = {**state, "status": "stopped", "speaking": "", "pending": [], "social_due": 0}
+        state = {**state, "status": "stopped", "speaking": [], "resting": {}, "pending": [], "social_due": 0}
     if state.get("day") != today_vn():
         state = {**state, "used": {}}
     used = {k: v for k, v in (state.get("used") or {}).items() if isinstance(v, dict)}
     return {
-        "running": running, "status": str(state.get("status") or "starting"), "speaking": str(state.get("speaking") or ""),
+        "running": running, "status": str(state.get("status") or "starting"), "speaking": list(state["speaking"]) if isinstance(state.get("speaking"), list) else [],
+        "resting": state["resting"] if isinstance(state.get("resting"), dict) else {},
         "pending": state.get("pending") or [], "social_due": int(state.get("social_due") or 0), "hour": int(state.get("hour") or 0),
-        "used": used, "tokens": sum(int(v.get("tokens") or 0) for v in used.values()), "decisions": state.get("decisions") or [],
+        "used": used, "decisions": state.get("decisions") or [],
+        "tokens": sum(int(v.get("tokens") or 0) - int(v.get("own") or 0) for v in used.values()),  # chỉ phần dùng khoá chung
     }
 
 
@@ -51,7 +56,7 @@ def _fields(body: dict[str, Any], names: tuple[str, ...]) -> dict[str, Any]:
         if name in ("aliases", "tools"):
             ok = isinstance(value, list) and len(value) <= 20 and all(isinstance(v, str) for v in value)
         else:
-            ok = isinstance(value, bool) if name == "enabled" else isinstance(value, str)
+            ok = type(value) is KINDS.get(name, str) and (name != "daily_tokens" or 0 <= value <= MAX_DAILY_TOKENS)
         if not ok:
             raise HTTPException(400, f"Trường {name} không hợp lệ")
         found[name] = value
@@ -64,12 +69,13 @@ def register(app: FastAPI, ctx: Any) -> None:
     @app.get("/api/agents")
     def list_agents() -> dict[str, Any]:
         settings = ctx.settings()
-        state = _state(settings)
+        state, keys = _state(settings), AgentKeys(settings.agent_keys_file)
         waiting = {str(p.get("agent")) for p in state["pending"] if isinstance(p, dict)}
         return {
             "agents": [{
                 **a.as_dict(), "soul": f"main/{SOUL_FILE}" if a.main else f"agents/{a.id}/{SOUL_FILE}",
-                "today": state["used"].get(a.id) or {}, "speaking": state["speaking"] == a.id, "waiting": a.id in waiting,
+                "today": state["used"].get(a.id) or {}, "speaking": a.id in state["speaking"], "waiting": a.id in waiting,
+                "resting": str(state["resting"].get(a.id) or ""), "own_key": keys.status(a.id)["gemini"],
             } for a in AgentRegistry(settings).all()],
             "tools": list(ROOM_TOOLS), "thinking_levels": list(THINKING_LEVELS), "default_model": settings.gemini_model,
             "max": MAX_AGENTS, "running": state["running"],
@@ -81,7 +87,9 @@ def register(app: FastAPI, ctx: Any) -> None:
         if len(fields.get("soul", "")) > 50_000:
             raise HTTPException(400, "Nhân cách quá dài")
         try:
-            return {"agent": AgentRegistry(ctx.settings()).create(**{"name": "", **fields}).as_dict()}
+            registry, life = AgentRegistry(ctx.settings()), {k: fields.pop(k) for k in ("autonomy", "grow", "daily_tokens") if k in fields}
+            made = registry.create(**{"name": "", **fields})
+            return {"agent": (registry.update(made.id, life) if life else made).as_dict()}
         except RegistryError as exc:
             raise HTTPException(400, str(exc)) from None
 
@@ -99,8 +107,10 @@ def register(app: FastAPI, ctx: Any) -> None:
 
     @app.delete("/api/agents/{agent_id}")
     def delete_agent(agent_id: str) -> dict[str, Any]:
+        settings = ctx.settings()
         try:
-            AgentRegistry(ctx.settings()).remove(agent_id)
+            AgentRegistry(settings).remove(agent_id)
+            AgentKeys(settings.agent_keys_file).forget(agent_id)
         except RegistryError as exc:
             raise HTTPException(400, str(exc)) from None
         except KeyError:

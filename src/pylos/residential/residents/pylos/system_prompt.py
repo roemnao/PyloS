@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 from pathlib import Path
+from typing import Callable
 
 from pylos.lobby.dispatch.clock.vietnam_time import now_vn
 
@@ -53,6 +54,7 @@ class PromptBuilder:
         self._system = _CachedFile(system_file or workspace_dir / "SYSTEM.md")
         self._memory = _CachedFile(workspace_dir / MEMORY_NAME)
         self._docs: dict[Path, _CachedFile] = {}
+        self.grown: Callable[[], str] | None = None  # phần tính cách bot tự phát triển (lobby/office/growth), đứng sau tài liệu trong workspace
 
     def workspace_docs(self) -> list[tuple[str, str]]:
         """Mọi tài liệu .md/.txt trong workspace (kể cả thư mục con, trừ thư mục ẩn như .backup và MEMORY.md), theo tên."""
@@ -92,6 +94,8 @@ class PromptBuilder:
         parts = [self.system_text()]
         for name, text in self.workspace_docs():  # tài liệu riêng của bot: bot là ai, trả lời thế nào
             parts.append(f"## {name}\n{text}")
+        if self.grown is not None and (grown := self.grown()):
+            parts.append(grown)
         parts.append(
             "## Bối cảnh\n"
             f"- Bây giờ: {WEEKDAYS[now.weekday()]}, {now:%H:%M %d/%m/%Y} (giờ Việt Nam).\n"

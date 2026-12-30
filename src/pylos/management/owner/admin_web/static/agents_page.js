@@ -21,6 +21,9 @@ function agentForm(agent, info, onInput) {
   const thinking = h("select", { onchange: onInput }, h("option", { value: "", text: "Mức chung" }),
     info.thinking_levels.map((l) => h("option", { value: l, text: THINKING_LABELS[l] || l, selected: agent.thinking === l })));
   const tools = info.tools.map((t) => [t, h("input", { type: "checkbox", checked: (agent.tools || info.tools).includes(t), onchange: onInput })]);
+  const autonomy = h("input", { type: "checkbox", checked: agent.autonomy !== false, onchange: onInput });
+  const grow = h("input", { type: "checkbox", checked: agent.grow !== false, onchange: onInput });
+  const cap = h("input", { type: "number", min: "0", max: "5000000", step: "1000", value: String(agent.daily_tokens ?? 60000), oninput: onInput });
   const field = (label, input, help) => h("label", { class: "field" }, h("span", { text: label }), input, help ? h("small", { text: help }) : null);
   return {
     nodes: [
@@ -31,12 +34,16 @@ function agentForm(agent, info, onInput) {
       field("Mức suy nghĩ", thinking),
       h("div", {}, h("strong", { text: "Công cụ trong nhóm" }),
         h("div", { class: "checks" }, tools.map(([t, box]) => h("label", { class: "switch" }, box, h("span", { text: TOOL_LABELS[t] || t }))))),
+      field("Token tối đa mỗi ngày", cap, "Của riêng agent này. 0 = không giới hạn riêng."),
+      h("label", { class: "switch" }, autonomy, h("span", { text: "Sống theo lịch riêng" })),
+      h("label", { class: "switch" }, grow, h("span", { text: "Tự sửa tính cách" })),
     ],
     focus: () => name.focus(),
     values: () => ({
       name: name.value.trim(), role: role.value.trim(), model: model.value.trim(), thinking: thinking.value,
       aliases: aliases.value.split(",").map((s) => s.trim()).filter(Boolean),
       tools: tools.filter(([, box]) => box.checked).map(([t]) => t),
+      autonomy: autonomy.checked, grow: grow.checked, daily_tokens: Math.round(Number(cap.value) || 0),
     }),
   };
 }
@@ -79,6 +86,7 @@ function agentStatus(a, running) {
   if (!a.enabled) return ["off", "Đang tắt"];
   if (!running) return ["", "Bot chưa chạy"];
   if (a.speaking) return ["warn", "Đang nói"];
+  if (a.resting) return ["warn", "Đang nghỉ"];
   if (a.waiting) return ["warn", "Chờ tới lượt"];
   return ["ok", "Đang bật"];
 }
@@ -86,6 +94,7 @@ function agentStatus(a, running) {
 function agentCard(a, info, mark, reload) {
   const pill = h("span");
   const usage = h("p", { class: "muted small" });
+  const life = agentLife(a, mark);
   const card = h("section", { class: "card agent" });
   const write = h("button", { class: "btn small", type: "button", text: "Nhắn trong nhóm", onclick: () => {
     state.roomDraft = `@${a.name} `;
@@ -109,7 +118,9 @@ function agentCard(a, info, mark, reload) {
     write.disabled = !next.enabled;
     if (document.activeElement !== toggle) toggle.checked = next.enabled;
     const today = next.today || {};
-    usage.textContent = `Hôm nay: ${num(today.messages)} tin, ${num(today.tokens)} token${today.last ? `, nói lần cuối ${ago(today.last)}` : ""}`;
+    usage.textContent = `Hôm nay: ${num(today.messages)} tin, ${num(today.tokens)} token${today.last ? `, nói lần cuối ${ago(today.last)}` : ""}. `
+      + (next.resting ? `Đang nghỉ: ${next.resting}.` : next.own_key ? "Dùng khoá riêng." : "Dùng khoá chung.");
+    life.refresh();
   }
 
   const save = h("button", { class: "btn small primary", type: "button", text: "Lưu", disabled: true });
@@ -133,15 +144,17 @@ function agentCard(a, info, mark, reload) {
     a.main ? h("p", { class: "muted small", text: "Agent chính: nói chuyện trên Zalo và nhờ được các agent khác." }) : null,
     h("details", {}, h("summary", { text: "Cài đặt" }), h("div", { class: "stack" }, form.nodes, h("div", { class: "row" }, save))),
     soulEditor(a, mark),
+    life.nodes,
     h("div", { class: "row" },
       write,
       a.main ? null : h("button", { class: "btn small danger", type: "button", text: "Xoá", onclick: async () => {
-        if (!confirm(`Xoá agent ${a.name}? File nhân cách vẫn được giữ trên máy.`)) return;
+        if (!confirm(`Xoá agent ${a.name}? File nhân cách và trí nhớ vẫn được giữ trên máy, khoá riêng thì bị xoá.`)) return;
         try {
           await api(`/api/agents/${a.id}`, { method: "DELETE" });
           toast(`Đã xoá ${a.name}`, "ok");
           mark(`form:${a.id}`, false);
           mark(`soul:${a.id}`, false);
+          life.forget();
           if (!state.dirty()) reload(); else card.remove();
         } catch (err) { reportError(err); }
       } })));
@@ -197,7 +210,7 @@ const ROOM_FIELDS = [
   ["social_max_s", "Chuyện phiếm: đợi nhiều nhất (giây)", "Hết giờ đợi mới xem có ai muốn nói tiếp không."],
   ["burst_limit", "Trả lời liền tối đa (tin liên tiếp)", "Quá số này thì các agent nói chậm lại."],
   ["hourly_limit", "Số tin tối đa mỗi giờ", "Bạn gọi thì agent vẫn trả lời."],
-  ["daily_tokens", "Token tối đa mỗi ngày", "Tính cho cả nhóm, cũng cộng vào hạn mức chung. 0 = không giới hạn riêng."],
+  ["daily_tokens", "Token tối đa mỗi ngày", "Tính cho các agent dùng khoá chung, cũng cộng vào hạn mức chung. 0 = không giới hạn riêng."],
   ["context_lines", "Số tin đọc lại mỗi lượt", "Ít hơn thì rẻ hơn, nhưng mau quên."],
   ["idle_minutes", "Tự mở chuyện sau (phút im lặng)", "Chỉ trong khoảng 7h đến 23h. 0 = không tự mở."],
 ];
@@ -252,7 +265,8 @@ async function renderRoom(main) {
           m.text),
         verdict ? h("div", { class: "verdict", text: verdictText(verdict, names) }) : null);
     });
-    if (data.state.speaking) rows.push(h("p", { class: "muted small", text: `${names.get(data.state.speaking) || data.state.speaking} đang soạn tin…` }));
+    const typing = data.state.speaking.map((id) => names.get(id) || id);
+    if (typing.length) rows.push(h("p", { class: "muted small", text: `${typing.join(", ")} đang soạn tin…` }));
     fill(chat, rows.length ? rows : h("p", { class: "empty", text: "Nhóm chưa có tin nào. Nhắn một câu để các agent bắt đầu, ví dụ: @Mira tra giúp thời tiết cuối tuần." }));
     if (atEnd) chat.scrollTop = chat.scrollHeight;
   }
@@ -274,9 +288,9 @@ async function renderRoom(main) {
     ].filter(Boolean);
     fill(side,
       h("div", { class: "card" }, h("h3", { text: "Đang chờ" }),
-        waiting.length ? h("ul", { class: "waiting" }, waiting) : h("p", { class: "muted small", text: "Không có ai chờ. Nhóm im thì không tốn token." })),
+        waiting.length ? h("ul", { class: "waiting" }, waiting) : h("p", { class: "muted small", text: "Không có ai chờ." })),
       h("div", { class: "card" }, h("h3", { text: "Hôm nay" }),
-        h("p", { class: "small", text: `${num(s.tokens)}${cap ? ` / ${num(cap)}` : ""} token` }),
+        h("p", { class: "small", text: `${num(s.tokens)}${cap ? ` / ${num(cap)}` : ""} token trên khoá chung` }),
         cap ? h("div", { class: `progress ${used >= 100 ? "full" : ""}` }, bar) : null,
         h("p", { class: "small", style: "margin-top:.6rem", text: `${num(s.hour)} / ${num(data.settings.hourly_limit)} tin trong giờ qua` }),
         h("dl", { class: "kv small" }, Object.entries(s.used).sort((a, b) => b[1].tokens - a[1].tokens).flatMap(([id, u]) =>
