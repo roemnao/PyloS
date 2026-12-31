@@ -150,9 +150,9 @@ label.field > small { display: block; color: var(--muted); margin-top: .2rem; }
 .chart .bar > div { width: 100%; max-width: 32px; background: var(--primary); border-radius: 0 1px 0 0; min-height: 2px; }
 .chart .bar > span { font-size: .7rem; color: var(--muted); margin-top: .25rem; white-space: nowrap; }
 
-.kv { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
+.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem 1rem; }
 .kv dt { color: var(--muted); }
-.kv dd { margin: 0; }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
 
 /* nhóm */
 .group-row {

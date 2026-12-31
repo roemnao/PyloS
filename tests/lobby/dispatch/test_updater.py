@@ -208,3 +208,12 @@ def test_install_libs_explains_when_nothing_can_install(monkeypatch):
         assert "uv pip install" in str(exc)
     else:
         raise AssertionError("phải báo lỗi")
+
+
+def test_a_locally_edited_file_is_named_when_it_blocks_the_update(repos):
+    dev, local = repos
+    push_change(dev, "README.md", "v2\n", "Sửa README")
+    (local / "README.md").write_text("bản của chủ\n", encoding="utf-8")
+    with pytest.raises(auto_update.UpdateError, match="README.md"):
+        auto_update.update()
+    assert (local / "README.md").read_text(encoding="utf-8") == "bản của chủ\n"

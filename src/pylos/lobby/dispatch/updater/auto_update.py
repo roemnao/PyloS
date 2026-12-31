@@ -63,6 +63,9 @@ def _run(*args: str, timeout: float = 120) -> str:
     stdout = done.stdout.decode("utf-8", errors="replace").strip()
     if done.returncode != 0:
         detail = (done.stderr.decode("utf-8", errors="replace") or stdout).strip().splitlines()
+        if "would be overwritten" in "\n".join(detail):  # git liệt kê file vướng ở các dòng thụt vào, dòng cuối chỉ là "Aborting"
+            blocked = [line.strip() for line in detail if line.startswith("\t")]
+            raise UpdateError(f"File đã sửa tay ở máy này trùng với file bản mới cũng sửa, chưa cập nhật để khỏi mất bản sửa: {', '.join(blocked)}")
         raise UpdateError(f"{' '.join(args[:3])} lỗi: {detail[-1] if detail else done.returncode}")
     return stdout
 
