@@ -62,6 +62,12 @@ SOCIAL_CHARS, WORK_CHARS = 1200, 4000
 DECISIONS_KEPT = 60
 PASS_WORD = "[im lặng]"
 _COMMENT = re.compile(r"<!--.*?-->", re.S)
+_EVIDENCE = re.compile(r"\s*\[hệ thống ghi nhận:[^\]]*\]")  # nhãn do hệ thống gắn, model chép lại thì bỏ
+
+
+def used_tools(steps: Any) -> list[str]:
+    """Tên các tool đã chạy trong một lượt; tool trả {"error"} thì ghi rõ là lỗi."""
+    return list(dict.fromkeys(f"{s.name} (lỗi)" if "error" in s.result else s.name for s in steps))
 
 ROOM_NOTE = """## Nhóm chat nội bộ của các agent
 
@@ -472,7 +478,8 @@ class ChatRoom:
         self.brains.count(agent.id, reply.tokens, message=bool(text))
         if not text or epoch != self._epoch:
             return True  # agent chọn im lặng, hoặc đoạn chat nó đang trả lời đã bị xoá
-        self.store.append(agent.id, agent.name, text, to=called_agents(text, agents, agent.id), model=reply.model, tokens=reply.tokens)
+        self.store.append(agent.id, agent.name, text, to=called_agents(text, agents, agent.id), model=reply.model, tokens=reply.tokens,
+                          tools=used_tools(reply.steps))
         self._spoken.append(self.clock())
         self.life.after_turn(agent)
         return True
@@ -523,7 +530,7 @@ class ChatRoom:
             if kept and speaker in others:
                 break  # model viết tiếp cả lời của người khác
             kept.append(line)
-        text = "\n".join(kept).strip()
+        text = _EVIDENCE.sub("", "\n".join(kept)).strip()
         silent = re.sub(r"[\W_]+", " ", fold(text)).strip()
         return "" if silent in ("im lang", "") else text.replace(PASS_WORD, "").strip()
 
@@ -589,8 +596,9 @@ class ChatRoom:
                                                          **self._overrides(agent))
         text = to_plain_text(reply.text or "").strip()[:WORK_CHARS]
         self.brains.count(agent.id, reply.tokens, message=True)
-        self.store.append(agent.id, agent.name, text, kind=TASK, task=task, model=reply.model, tokens=reply.tokens)
-        return {"agent": agent.name, "answer": text}
+        self.store.append(agent.id, agent.name, text, kind=TASK, task=task, model=reply.model, tokens=reply.tokens,
+                          tools=used_tools(reply.steps))
+        return {"agent": agent.name, "answer": text, "cong_cu_da_dung": used_tools(reply.steps)}
 
 
 __all__ = ["ChatRoom", "PendingTurn"]

@@ -69,9 +69,15 @@ def called_agents(text: str, agents: Iterable[AgentProfile], sender: str) -> lis
     return found
 
 
+def evidence(tools: list[str]) -> str:
+    """Nhãn bằng chứng của một tin: tool hệ thống ghi nhận đã chạy, không phải lời agent tự kể."""
+    return f"[hệ thống ghi nhận: {', '.join(tools) if tools else 'không dùng công cụ nào'}]"
+
+
 def lines(messages: list[dict[str, Any]], limit: int, chars: int = LINE_CHARS) -> str:
     """Các tin gần nhất, mỗi tin một dòng "Tên: nội dung"."""
-    return "\n".join(f"{m.get('name') or '?'}: {' '.join(str(m.get('text') or '').split())[:chars]}" for m in messages[-limit:])
+    return "\n".join(f"{m.get('name') or '?'}: {' '.join(str(m.get('text') or '').split())[:chars]}"
+                     + (f" {evidence(m['tools'])}" if "tools" in m else "") for m in messages[-limit:])
 
 
 class RoomCoordinator:
