@@ -27,6 +27,7 @@ async def test_a_fake_is_removed_corrected_and_forgotten(tmp_path):
     assert done["ok"] and done["ghi_nho_da_quen"] == 1 and [r["text"] for r in home.notes.read_all()] == ["Chủ thích game bắt đồ vật rơi"]
     visible = store.messages(10)
     assert [m["id"] for m in visible] != [fake["id"]] and visible[0]["text"].startswith("Đính chính")
+    assert visible[0]["tools"] == ["go_tin_gia"]
     assert store.messages(10, retracted=True)[0]["retracted"]["by"] == "Mira"
     assert "error" in await kit.call("go_tin_gia", {"id": fake["id"], "ly_do": "x"}, CTX)
 
@@ -53,3 +54,10 @@ def test_a_commit_that_does_not_exist_is_a_sign(tmp_path):
     real = store.log("game")[0]["sha"]
     assert not fact_check.signs(settings, {"text": f"xem commit {real}", "tools": []})
     assert "abcdef1" in fact_check.signs(settings, {"text": "xem commit abcdef1", "tools": []})[0]
+
+
+def test_recalling_work_that_really_ran_is_not_a_fake(tmp_path):
+    settings = make_settings(tmp_path)
+    done = {"from": "khoa", "t": 1, "text": "xong", "tools": ["du_an_ghi"]}
+    recap = {"from": "khoa", "t": 2, "text": "Tôi đã viết index.html", "tools": []}
+    assert not fact_check.signs(settings, recap, [done, recap]) and fact_check.signs(settings, recap, [recap])

@@ -24,12 +24,14 @@ PER_TURN = 3
 _COMMIT = re.compile(r"\bcommit\s+([0-9a-f]{7,40})\b", re.I)
 
 
-def signs(settings: Settings, message: dict[str, Any]) -> list[str]:
+def signs(settings: Settings, message: dict[str, Any], earlier: list[dict[str, Any]] | None = None) -> list[str]:
     """Dấu hiệu giả mà máy tự kiểm được, không cần hỏi AI. Rỗng không có nghĩa là tin đúng."""
     text, tools, found = str(message.get("text") or ""), message.get("tools") or [], []
     if claim_check.claims_it_ran(text):
         found.append("nói đã chạy / đã test code, trong khi không agent nào chạy được code")
-    if claim_check.claims_work(text) and not claim_check.proven(tools):
+    # Nhắc lại việc đã làm thật ở tin trước của chính người đó thì không phải bịa.
+    shown = [t for m in earlier or [] if m.get("from") == message.get("from") and m.get("t", 0) < message.get("t", 0) for t in m.get("tools") or []]
+    if claim_check.claims_work(text) and not claim_check.proven([*tools, *shown]):
         found.append("kể việc đã làm nhưng hệ thống không ghi nhận công cụ nào chạy")
     project = Projects(settings).active()
     if project:
@@ -73,7 +75,7 @@ def retract(settings: Settings, message_id: str, reason: str, sender: str, name:
         notice += f" Đúng là: {' '.join(correct.split())[:400]}"
     if source.strip():
         notice += f" (Nguồn: {' '.join(source.split())[:300]})"
-    store.append(sender, name, notice, tools=None)
+    store.append(sender, name, notice, tools=None if sender == OWNER_ID else ["go_tin_gia"])
     return {"ok": True, "da_go": message_id, "ghi_nho_da_quen": forget_about(settings, str(target.get("text") or ""))}
 
 
@@ -85,17 +87,18 @@ def tools(settings: Settings, agent: AgentProfile, looked: set[str]) -> list[Too
         rows = [m for m in RoomStore(settings.huts_dir).messages(LOOK_BACK, tasks=False) if m.get("from") != OWNER_ID]
         return {"cac_tin": [{"id": m["id"], "nguoi_noi": m.get("name"), "luc": time.strftime("%H:%M", time.localtime(m.get("t", 0) / 1000)),
                              "noi_dung": str(m.get("text") or "")[:400], "cong_cu_da_chay": m.get("tools") or [],
-                             "dau_hieu_gia": signs(settings, m)} for m in rows],
+                             "dau_hieu_gia": signs(settings, m, rows)} for m in rows],
                 "cach_dung": "Có dấu hiệu giả thì gỡ được ngay. Chuyện ngoài đời (tin tức, số liệu) thì tra bằng tim_web / doc_trang_web trước."}
 
     def remove(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         if len(removed) >= PER_TURN:
             return {"error": f"Mỗi lượt gỡ tối đa {PER_TURN} tin."}
         message_id, source = str(args.get("id") or ""), str(args.get("nguon") or "")
-        target = next((m for m in RoomStore(settings.huts_dir).messages(LOOK_BACK, tasks=False) if m["id"] == message_id), None)
+        rows = RoomStore(settings.huts_dir).messages(LOOK_BACK, tasks=False)
+        target = next((m for m in rows if m["id"] == message_id), None)
         if target is None:
             return {"error": "Không có tin này. Gọi kiem_tra_tin để lấy id."}
-        if not signs(settings, target) and not (looked and source.strip()):
+        if not signs(settings, target, rows) and not (looked and source.strip()):
             return {"error": "Chưa đủ bằng chứng để gỡ: hãy tra cứu (tim_web, doc_trang_web, du_an_doc) trong lượt này rồi ghi nguồn."}
         done = retract(settings, message_id, str(args.get("ly_do") or ""), agent.id, agent.name, correct=str(args.get("dung_la") or ""), source=source)
         if done.get("ok"):
