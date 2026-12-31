@@ -614,3 +614,19 @@ async def test_an_active_project_gives_the_agents_tools_and_more_room_to_work(ro
     await room.tick()
     call = agent.calls[-1]
     assert "du_an_ghi" in call["tools"].names() and call["max_rounds"] == 10 and "làm game rắn" in call["system"]
+
+
+async def test_a_claim_without_a_tool_is_rewritten_before_it_is_posted(room, agent):
+    agent.says = {"khoa": ["Tôi đã tối ưu xong rồi", "Thật ra mình chưa làm gì"]}
+    owner(room, "@Khoa sao rồi")
+    await room.tick()
+    assert said(room)[-1] == ("khoa", "Thật ra mình chưa làm gì") and room.store.messages(1)[0]["tokens"] == 20
+
+
+async def test_an_agent_that_keeps_faking_gets_the_truth_posted_instead(room, agent):
+    from pylos.gate.fence.speech_limit.claim_check import ADMIT
+
+    agent.says = {"khoa": ["Tôi đã tối ưu xong rồi"]}
+    owner(room, "@Khoa sao rồi")
+    await room.tick()
+    assert said(room)[-1] == ("khoa", ADMIT) and agent.spoke == ["khoa", "khoa"]
