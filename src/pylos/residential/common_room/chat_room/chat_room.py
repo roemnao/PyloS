@@ -480,11 +480,11 @@ class ChatRoom:
                 spent, admit = reply.tokens, False
                 # Bằng chứng: công cụ chạy trong lượt này, hoặc trong các tin gần đây của chính agent (nhắc lại việc đã làm thật).
                 shown = [t for m in recent if m.get("from") == agent.id for t in m.get("tools") or []]
-                if claim_check.claims_work(reply.text or "") and not claim_check.proven([*used_tools(reply.steps), *shown]):
+                if claim_check.is_fake(reply.text or "", used_tools(reply.steps), shown, can_work=bool(project)):
                     log.warning("Agent %s kể việc không có bằng chứng, bắt viết lại: %s", agent.id, reply.text)
                     reply = await answer([turn, Turn("model", reply.text), Turn("user", claim_check.NUDGE)])
                     spent += reply.tokens
-                    admit = claim_check.claims_work(reply.text or "") and not claim_check.proven(used_tools(reply.steps))
+                    admit = claim_check.is_fake(reply.text or "", used_tools(reply.steps), can_work=bool(project))
         except Exception as exc:  # noqa: BLE001 - model lỗi: bỏ lượt này, chỉ agent này nghỉ một lúc
             log.warning("Agent %s không nói được: %s: %s", agent.id, type(exc).__name__, str(exc))
             self.brains.rest(agent.id)
