@@ -32,7 +32,7 @@ class RoomAgent:
         self.delay = 0.0
 
     async def reply(self, system, turns, ctx, **overrides):
-        self.calls.append({"system": system, "text": turns[-1].text, "ctx": ctx, **overrides})
+        self.calls.append({"system": system, "text": turns[-1].text, "media": turns[0].media, "ctx": ctx, **overrides})
         if self.error is not None:
             raise self.error
         self.spoke.append(ctx.user_id)
@@ -630,3 +630,13 @@ async def test_an_agent_that_keeps_faking_gets_the_truth_posted_instead(room, ag
     owner(room, "@Khoa sao rồi")
     await room.tick()
     assert said(room)[-1] == ("khoa", ADMIT) and agent.spoke == ["khoa", "khoa"]
+
+
+async def test_agents_see_a_picture_the_owner_sends(room, agent):
+    from pylos.residential.common_room.chat_room import room_media
+
+    name = room_media.save_image(room.bot.settings.huts_dir, "data:image/jpeg;base64,/9j/4AAQSkZJRg==")
+    room.store.append("owner", "Chủ", "@Mira xem ảnh", to=["mira"], image=name)
+    await room.tick()
+    call = agent.calls[-1]
+    assert [m.kind for m in call["media"]] == ["photo"] and "[kèm ảnh]" in call["text"]

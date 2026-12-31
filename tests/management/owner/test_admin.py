@@ -576,3 +576,19 @@ def test_owner_marks_a_room_message_as_fake(client, env_path, tmp_path):
     first = client.get("/api/room", headers=AUTH).json()["messages"][0]
     assert first["retracted"]["by"] == "Chủ"
     assert client.post("/api/room/messages/sai/retract", headers=AUTH).status_code == 400
+
+
+def test_owner_sends_a_picture_and_sets_a_look(client, env_path, tmp_path):
+    png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpA+gAAAABJRU5ErkJggg=="
+    sent = client.post("/api/room/messages", json={"text": "", "image": png}, headers=AUTH).json()["message"]
+    assert sent["image"].endswith(".png") and sent["text"] == "(gửi một ảnh)"
+    assert client.get(f"/api/room/images/{sent['image']}", headers=AUTH).json()["data"] == png
+    assert client.get(f"/api/room/images/{sent['image']}").status_code == 401
+    assert client.get("/api/room/images/..%2Flooks.txt", headers=AUTH).status_code == 404
+    assert client.post("/api/room/messages", json={"text": "x", "image": "data:image/png;base64,aGVsbG8="}, headers=AUTH).status_code == 400
+
+    assert client.put("/api/room/looks/mira", json={"color": "#AABBCC", "avatar": png}, headers=AUTH).status_code == 200
+    assert client.get("/api/room/looks", headers=AUTH).json()["looks"]["mira"] == {"color": "#aabbcc", "avatar": png}
+    assert client.put("/api/room/looks/mira", json={"avatar": ""}, headers=AUTH).json()["look"] == {"color": "#aabbcc"}
+    assert client.put("/api/room/looks/mira", json={"color": "red"}, headers=AUTH).status_code == 400
+    assert client.put("/api/room/looks/ai-do", json={}, headers=AUTH).status_code == 404

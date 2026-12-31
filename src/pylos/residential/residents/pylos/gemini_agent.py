@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -137,8 +138,23 @@ def _is_transient(exc: BaseException) -> bool:
     return isinstance(code, int) and code >= 500
 
 
+QUOTA_WAIT_MAX = 65.0  # giây: hạn mức theo phút thì đợi được, lâu hơn thì thôi
+_RETRY_IN = re.compile(r"retry in ([\d.]+)s|retryDelay['\"]?\s*:\s*['\"]([\d.]+)s", re.I)
+
+
+def _quota_wait(exc: BaseException) -> float:
+    """Số giây Google bảo đợi khi hết hạn mức theo phút (429); 0 nếu không nên đợi (hết hạn mức ngày, lỗi khác)."""
+    text = str(exc)
+    if getattr(exc, "code", None) != 429 or "PerDay" in text:
+        return 0
+    found = _RETRY_IN.search(text)
+    seconds = float(found.group(1) or found.group(2)) + 1 if found else 0
+    return seconds if seconds <= QUOTA_WAIT_MAX else 0
+
+
 class GeminiAgent:
     RETRIES = 2
+    QUOTA_RETRIES = 2
     TIMEOUT_RETRIES = 1  # hết giờ thì chỉ thử thêm 1 lần: mỗi lần chờ đã lâu
     FAILOVER_RETRIES = 0  # model chưa phải cuối chuỗi: lỗi thì sang ngay model dự phòng, không thử lại model lỗi
     retry_delay = 1.0
@@ -331,6 +347,7 @@ class GeminiAgent:
         types = self._types
         for index, name in enumerate(models):
             final = index == len(models) - 1
+            waits = 0
             while True:
                 config.thinking_config = (types.ThinkingConfig(thinking_level=level)
                                           if level and name not in self._no_thinking else None)
@@ -353,6 +370,13 @@ class GeminiAgent:
                         log.warning("Model %s không tồn tại (404): bỏ khỏi chuỗi model cho tới khi đổi cấu hình", name)
                     if not _fails_over(exc):
                         raise
+                    # Hết hạn mức theo phút mà không còn model khác: đợi đúng số giây được báo rồi gọi lại, khỏi mất việc dở.
+                    pause = _quota_wait(exc) if final and kind == "reply" else 0
+                    if pause and waits < self.QUOTA_RETRIES:
+                        waits += 1
+                        log.warning("Model %s hết hạn mức theo phút, đợi %.0f giây rồi thử lại (lần %d)", name, pause, waits)
+                        await asyncio.sleep(pause)
+                        continue
                     if name not in self._missing:  # 404 đã bị bỏ khỏi chuỗi tới khi đổi cấu hình, không cần nghỉ
                         self._rest(name)
                     if final:

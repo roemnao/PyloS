@@ -11,7 +11,7 @@ from typing import Any, Callable
 from pylos.lobby.dispatch.registry.agent_registry import AgentProfile
 from pylos.lobby.dispatch.shared.config import Settings
 from pylos.lobby.office.agent_tools import Tool, ToolContext
-from pylos.lobby.office.projects import github
+from pylos.lobby.office.projects import github, play_test
 from pylos.lobby.office.projects.repo import MAIN, ProjectError, Projects
 
 READ_CHARS = 16_000
@@ -26,7 +26,7 @@ Yêu cầu của chủ: {brief}
 - Mở đầu bằng du_an_xem. Chưa có KE_HOACH.md thì viết: chia việc nhỏ, ai làm, trạng thái. Việc xong thì cập nhật file đó.
 - Mỗi việc một nhánh, tên dạng {me}/ten-viec. Ghi file là tự commit. File dài thì ghi nhiều lần bằng them_cuoi, sửa nhỏ thì dùng du_an_sua.
 - Làm xong: {finish}
-- Không ai chạy thử code được ngoài chủ (nút Chạy thử). Đừng nói "đã chạy thử" hay "đã test"; nói rõ chỗ cần chủ thử.
+- Kiểm code bằng du_an_chay_thu (mở trên màn hình điện thoại, chạm thử, báo lỗi JavaScript). Chỉ nói "đã chạy thử" khi công cụ này vừa chạy; còn chơi có hay không thì chủ thử.
 - Trang web: file chính là index.html ở gốc, chỉ dùng CSS/JS trong dự án (không CDN, không mạng), không dùng localStorage, chơi được trên điện thoại.
 - Báo trong nhóm ngắn gọn: file nào, nhánh nào, mã commit. Không dán code vào tin nhắn. Hết việc thì im lặng, đừng gọi nhau cho có."""
 
@@ -108,6 +108,24 @@ def tools(settings: Settings, agent: AgentProfile) -> list[Tool]:
         tool("du_an_so_sanh", "Xem một nhánh thay đổi gì so với main, để duyệt việc của agent khác.",
              lambda a: {"thay_doi": store.diff(pid, text(a, "nhanh"), 24_000) or "(không có gì mới)"}, _object(("nhanh",), nhanh="Nhánh cần xem")),
     ]
+    async def try_it(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+        current = Projects(settings).active()
+        if current is None or current["id"] != pid:
+            return {"error": "Chủ vừa dừng dự án này."}
+        actions = args.get("thao_tac")
+        try:
+            return await play_test.play(store, pid, text(args, "nhanh", MAIN), actions if isinstance(actions, list) else [])
+        except (ProjectError, play_test.PlayTestUnavailable, OSError) as exc:
+            return {"error": str(exc)}
+
+    number = {"type": "number"}
+    step = {"type": "object", "properties": {"loai": {"type": "string", "enum": ["cham", "vuot", "cho"]}, "x": number, "y": number,
+                                              "x2": number, "y2": number, "giay": number}, "required": ["loai"]}
+    found.append(Tool("du_an_chay_thu", "Chạy thử index.html của một nhánh trên màn hình điện thoại: báo lỗi JavaScript, file thiếu, "
+                      "hình có chuyển động hay đổi sau mỗi thao tác. Toạ độ x, y tính theo phần trăm màn hình (0-100).", try_it,
+                      {"type": "object", "properties": {"nhanh": {"type": "string", "description": "Mặc định main"},
+                                                        "thao_tac": {"type": "array", "items": step, "description": "Tối đa 12 bước"}},
+                       "required": []}))
     if linked:
         found += [
             tool("du_an_gui_pr", "Đẩy nhánh việc lên GitHub và mở pull request cho chủ duyệt.",

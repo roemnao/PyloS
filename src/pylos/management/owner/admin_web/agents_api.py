@@ -7,6 +7,7 @@ Nhân cách (SOUL.md) sửa qua /api/workspace/agents/<id>/<file>.md.
 
 from __future__ import annotations
 
+import base64
 from typing import Any
 
 from fastapi import Body, FastAPI, HTTPException
@@ -20,7 +21,7 @@ from pylos.lobby.dispatch.shared.config import THINKING_LEVELS, Settings
 from pylos.lobby.dispatch.shared.text_files import JsonObjectFile
 from pylos.lobby.dispatch.shared.userdata_paths import AGENTS_ROOM_STATE_FILE
 from pylos.lobby.office.model_calls.agent_keys import AgentKeys
-from pylos.residential.common_room.chat_room import fact_check, room_settings
+from pylos.residential.common_room.chat_room import fact_check, room_media, room_settings
 from pylos.residential.common_room.chat_room.room_store import CLEAR, RoomStore
 
 MAX_MESSAGE = 2000
@@ -132,12 +133,40 @@ def register(app: FastAPI, ctx: Any) -> None:
 
     @app.post("/api/room/messages")
     def post_message(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
-        text = body.get("text")
+        text, picture = body.get("text"), body.get("image") or ""
+        if picture and isinstance(text, str) and not text.strip():
+            text = "(gửi một ảnh)"
         if not isinstance(text, str) or not text.strip() or len(text) > MAX_MESSAGE:
             raise HTTPException(400, f"Tin phải có nội dung và không quá {MAX_MESSAGE} ký tự")
         settings = ctx.settings()
         to = called_agents(text, AgentRegistry(settings).active(), OWNER_ID)
-        return {"message": RoomStore(settings.huts_dir).append(OWNER_ID, "Chủ", text.strip(), to=to)}
+        try:
+            image = room_media.save_image(settings.huts_dir, str(picture)) if picture else ""
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        return {"message": RoomStore(settings.huts_dir).append(OWNER_ID, "Chủ", text.strip(), to=to, image=image)}
+
+    @app.get("/api/room/images/{name}")
+    def read_image(name: str) -> dict[str, Any]:
+        """Trả data URL: thẻ <img> không gửi được mã truy cập, và đi qua được cả cầu nối tới VPS."""
+        path = room_media.image_path(ctx.settings().huts_dir, name)
+        if path is None:
+            raise HTTPException(404, "Không còn ảnh này")
+        return {"data": f"data:{room_media.mime_of(path)};base64,{base64.b64encode(path.read_bytes()).decode()}"}
+
+    @app.get("/api/room/looks")
+    def read_looks() -> dict[str, Any]:
+        return {"looks": room_media.looks(ctx.settings().huts_dir)}
+
+    @app.put("/api/room/looks/{who}")
+    def write_look(who: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        settings = ctx.settings()
+        if who != OWNER_ID and who not in {a.id for a in AgentRegistry(settings).all()}:
+            raise HTTPException(404, "Không có người này")
+        try:
+            return {"look": room_media.set_look(settings.huts_dir, who, color=body.get("color"), avatar=body.get("avatar"))}
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
 
     @app.post("/api/room/messages/{message_id}/retract")
     def retract_message(message_id: str) -> dict[str, Any]:

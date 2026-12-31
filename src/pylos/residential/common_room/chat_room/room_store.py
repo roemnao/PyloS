@@ -3,7 +3,8 @@
 Hai tiến trình cùng ghi (bot ghi tin của agent, trang quản lý ghi tin của chủ) nên file CHỈ GHI THÊM, không bao giờ ghi đè:
 "xoá đoạn chat" là thêm một dòng kind="clear", các tin trước dòng đó không còn được đọc.
 
-Một tin: {id, t, from, name, text, to: [id agent được gọi], kind, task, model, tokens, tools}
+Một tin: {id, t, from, name, text, to: [id agent được gọi], kind, task, model, tokens, tools, image}
+  image  tên file ảnh đính kèm (room_media)
   tools  bằng chứng do hệ thống ghi: tool đã chạy trong lượt viết tin đó ([] = không dùng tool nào; không có = không rõ)
   kind   chat   tin trong nhóm
          task   hỏi / đáp của một việc agent giao cho nhau bằng tool goi_agent (`task` = mã việc). Có thể chứa chuyện của
@@ -54,11 +55,11 @@ class RoomStore:
 
     def append(self, sender: str, name: str, text: str, *, to: list[str] | tuple[str, ...] = (), kind: str = CHAT,
                task: str = "", model: str = "", tokens: int = 0,
-               tools: list[str] | None = None) -> dict[str, Any]:
+               tools: list[str] | None = None, image: str = "") -> dict[str, Any]:
         t = now_ms()
         record: dict[str, Any] = {"id": f"{t:x}{secrets.token_hex(2)}", "t": t, "from": sender, "name": name,
                                   "text": text[:MAX_TEXT], "to": list(to), "kind": kind}
-        for key, value in (("task", task), ("model", model), ("tokens", tokens)):
+        for key, value in (("task", task), ("model", model), ("tokens", tokens), ("image", image)):
             if value:
                 record[key] = value
         if tools is not None:

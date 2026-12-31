@@ -18,13 +18,14 @@ _CLAIM = re.compile(r"(?:(?:^|[.!?:;,\n])\s*|\b(?:tôi|mình|em|tớ|chúng tôi
 # Lời hứa "tôi sẽ sửa...": agent chỉ làm được việc trong lượt đang nói, nên hứa mà không chạy công cụ là việc đứng luôn.
 _PROMISE = re.compile(r"(?:\b(?:tôi|mình|em|tớ)\s+sẽ|\bđể\s+(?:tôi|mình|em|tớ))\s+(?:cũng\s+|bắt tay vào\s+)?(?:"
                       + "|".join(sorted(map(re.escape, _ACTIONS), key=len, reverse=True)) + r")\b", re.I)
-# Không agent nào có công cụ chạy code: nói đã chạy / đã test là sai, công cụ nào chạy trước đó cũng không chứng minh được.
+# Nói đã chạy / đã test code thì chỉ công cụ chạy thử mới chứng minh được.
+RUN_TOOL = "du_an_chay_thu"
 _RAN = re.compile(r"\bđã\s+(?:chạy\s+(?:được|thử|ổn|tốt|mượt)|test|chơi thử|kiểm thử)\b", re.I)
 # Công cụ chỉ ghi sổ riêng của agent: chạy xong không chứng minh được việc gì bên ngoài.
 _PRIVATE = {"ghi_nho"}
 
 NUDGE = ("[Hệ thống] Tin bạn vừa viết nói là đã, đang hoặc sẽ làm việc gì đó mà hệ thống không ghi nhận công cụ nào làm việc đó. Tin đó KHÔNG được đăng. "
-         "Bạn chỉ làm được việc ngay trong lượt này, hết lượt là dừng. Không ai chạy thử code được, đừng nói đã chạy hay đã test. "
+         "Bạn chỉ làm được việc ngay trong lượt này, hết lượt là dừng. Chỉ nói đã chạy hay đã test khi công cụ du_an_chay_thu đã chạy. "
          "Viết lại: có công cụ làm được thì gọi ngay bây giờ rồi báo kết quả thật; không có thì nói thẳng là chưa làm và không làm được. "
          "Những việc bạn kể trước đây mà không có bằng chứng cũng là chưa làm, đừng nhắc lại như thật.")
 ADMIT = "Mình chưa làm việc đó: hệ thống không ghi nhận mình chạy công cụ nào. Những gì mình kể trước đó mà không có bằng chứng thì coi như chưa có."
@@ -49,12 +50,12 @@ def claims_it_ran(text: str) -> bool:
 
 def is_fake(text: str, tools: Iterable[str], shown: Iterable[str] = (), *, can_work: bool = False) -> bool:
     """`tools`: công cụ chạy trong lượt này. `shown`: trong các tin trước của agent. `can_work`: đang có dự án, hứa là phải làm ngay."""
-    tools = list(tools)
-    if claims_it_ran(text):
+    tools, shown = list(tools), list(shown)
+    if claims_it_ran(text) and RUN_TOOL not in (*tools, *shown):
         return True
     if claims_work(text) and not proven([*tools, *shown]):
         return True
     return can_work and promises_work(text) and not proven(tools)
 
 
-__all__ = ["ADMIT", "NUDGE", "claims_it_ran", "claims_work", "is_fake", "promises_work", "proven"]
+__all__ = ["ADMIT", "NUDGE", "RUN_TOOL", "claims_it_ran", "claims_work", "is_fake", "promises_work", "proven"]
