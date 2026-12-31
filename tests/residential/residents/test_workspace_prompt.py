@@ -51,3 +51,9 @@ def test_tracked_system_rules_match_the_template_used_to_seed_new_installs():
     tracked = (root / "src" / "pylos" / "gate" / "fence" / "SYSTEM.md").read_text(encoding="utf-8").replace("\r\n", "\n")
     template = (root / "src" / "pylos" / "lobby" / "dispatch" / "shared" / "templates" / "SYSTEM.md").read_text(encoding="utf-8").replace("\r\n", "\n")
     assert tracked == template  # sửa một nơi thì sửa cả hai
+
+
+def test_honesty_rules_come_with_whatever_the_owner_wrote(tmp_path):
+    (tmp_path / "SYSTEM.md").write_text("luật của chủ", encoding="utf-8")
+    text = PromptBuilder(tmp_path).system_text()
+    assert text.startswith("luật của chủ") and "Trung thực về việc làm" in text
