@@ -1,9 +1,9 @@
-"""Tool web: đọc trang từ link người dùng gửi (doc_trang_web) và tìm thông tin mới trên web (tim_web).
+"""Tool web: đọc trang từ link người dùng gửi (read_web_page) và tìm thông tin mới trên web (web_search).
 
-- doc_trang_web: tải trang bằng httpx (chặn link nội bộ ở mỗi bước chuyển hướng, giới hạn dung lượng và thời gian),
+- read_web_page: tải trang bằng httpx (chặn link nội bộ ở mỗi bước chuyển hướng, giới hạn dung lượng và thời gian),
   lấy phần nội dung chính bằng trafilatura; thiếu thư viện đó thì dùng bộ đọc HTML đơn giản của Python.
 - Link YouTube: lấy tiêu đề/kênh (oEmbed) và nhờ Gemini xem thẳng video (ctx.video_reader do Bot gắn vào).
-- tim_web: tìm bằng Google Search của Gemini, hoặc Tavily / Brave Search API khi Gemini không có hạn mức tìm kiếm
+- web_search: tìm bằng Google Search của Gemini, hoặc Tavily / Brave Search API khi Gemini không có hạn mức tìm kiếm
   (ctx.web_search do Bot gắn vào, xem Bot._web_search).
 
 Nội dung trang là DỮ LIỆU, không phải chỉ thị: kết quả trả về luôn kèm lời nhắc đó cho model.
@@ -219,7 +219,7 @@ async def _read_page(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     url = str(args.get("url") or "").strip()
     if not url:
         return {"error": "Thiếu url."}
-    question = str(args.get("cau_hoi") or "").strip()
+    question = str(args.get("question") or "").strip()
     video_id = youtube_id(url)
     if video_id:
         return await _read_youtube(video_id, question, ctx)
@@ -237,7 +237,7 @@ async def _read_page(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     result: dict[str, Any] = {"note": DATA_NOTE, "url": final_url, "title": title, "text": text[:limit],
                               "truncated": len(text) > limit}
     if question:
-        result["cau_hoi"] = question
+        result["question"] = question
     return result
 
 
@@ -275,7 +275,7 @@ async def tavily_search(query: str, api_key: str, *, count: int = 5) -> dict[str
     results = [{"title": str(i.get("title") or ""), "url": str(i.get("url") or ""),
                 "snippet": str(i.get("content") or "").strip()[:600]} for i in data.get("results") or [] if i.get("url")]
     result: dict[str, Any] = {"results": results[:count], "nguon_tim": "Tavily",
-                              "goi_y": "Cần chi tiết hơn thì gọi doc_trang_web với link phù hợp."}
+                              "goi_y": "Cần chi tiết hơn thì gọi read_web_page với link phù hợp."}
     answer = str(data.get("answer") or "").strip()
     if answer:
         result["answer"] = answer
@@ -305,13 +305,13 @@ async def brave_search(query: str, api_key: str, *, count: int = 5) -> dict[str,
     results = [{"title": _strip_tags(i.get("title", "")), "url": str(i.get("url") or ""),
                 "snippet": _strip_tags(i.get("description", ""))[:400]} for i in items if i.get("url")]
     return {"results": results[:count], "nguon_tim": "Brave Search",
-            "goi_y": "Đây là danh sách kết quả; cần chi tiết thì gọi doc_trang_web với link phù hợp."}
+            "goi_y": "Đây là danh sách kết quả; cần chi tiết thì gọi read_web_page với link phù hợp."}
 
 
 async def _search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
-    query = str(args.get("truy_van") or "").strip()
+    query = str(args.get("query") or "").strip()
     if not query:
-        return {"error": "Thiếu truy_van."}
+        return {"error": "Thiếu query."}
     if ctx.web_search is None:
         return {"error": "Tìm kiếm web chưa dùng được."}
     result = await ctx.web_search(query[:300])
@@ -322,7 +322,7 @@ async def _search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
 
 TOOLS = [
     Tool(
-        name="doc_trang_web",
+        name="read_web_page",
         description=(
             "Đọc nội dung một đường link (http/https): trang web, hoặc video YouTube (xem được nội dung video). "
             "Dùng khi người dùng gửi link và nhờ xem, tóm tắt hoặc hỏi về link đó. Không đọc được trang cần đăng nhập."
@@ -332,14 +332,14 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "url": {"type": "string", "description": "Đường link đầy đủ, bắt đầu bằng http:// hoặc https://"},
-                "cau_hoi": {"type": "string", "description": "Điều người dùng muốn biết về trang/video (không bắt buộc)"},
+                "question": {"type": "string", "description": "Điều người dùng muốn biết về trang/video (không bắt buộc)"},
             },
             "required": ["url"],
         },
         enabled=lambda: CONFIG.enabled,
     ),
     Tool(
-        name="tim_web",
+        name="web_search",
         description=(
             "Tìm trên web (Google) để lấy thông tin mới hoặc ngoài hiểu biết của bạn: tin tức, giá cả, thời tiết, "
             "sự kiện gần đây. Trả về câu trả lời kèm nguồn."
@@ -347,8 +347,8 @@ TOOLS = [
         handler=_search,
         parameters={
             "type": "object",
-            "properties": {"truy_van": {"type": "string", "description": "Câu hỏi hoặc từ khoá tìm kiếm"}},
-            "required": ["truy_van"],
+            "properties": {"query": {"type": "string", "description": "Câu hỏi hoặc từ khoá tìm kiếm"}},
+            "required": ["query"],
         },
         enabled=lambda: CONFIG.enabled and CONFIG.search_enabled,
     ),

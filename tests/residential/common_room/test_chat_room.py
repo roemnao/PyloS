@@ -55,7 +55,7 @@ def agent():
 @pytest.fixture
 def room(make_bot):
     bot = make_bot()
-    tools = ToolRegistry([Tool("tim_web", "tìm", lambda a, c: {}), Tool("giao_lich", "lịch", lambda a, c: {}), *call_agent.TOOLS])
+    tools = ToolRegistry([Tool("web_search", "tìm", lambda a, c: {}), Tool("assign_event", "lịch", lambda a, c: {}), *call_agent.TOOLS])
     room = ChatRoom(bot, tools)
     room.now = room.clock()
     room.clock = lambda: room.now
@@ -304,11 +304,11 @@ async def test_room_agents_only_get_allowed_tools_and_no_user_data(room, agent):
     owner(room, "@Mira ơi")
     await room.tick()
     call = agent.calls[0]
-    assert call["tools"].names() == ["tim_web", "ghi_nho", "lich_cua_toi", "kiem_tra_tin", "go_tin_gia"]  # hai cái sau chỉ đụng tới chính Mira
+    assert call["tools"].names() == ["web_search", "remember", "my_schedule", "check_messages", "remove_fake_message"]  # hai cái sau chỉ đụng tới chính Mira
     room.registry.update("mira", {"autonomy": False})
     owner(room, "@Mira ơi")
     await room.tick()
-    assert agent.calls[-1]["tools"].names() == ["tim_web", "kiem_tra_tin", "go_tin_gia"]  # kiểm chứng tin không cần sống tự chủ
+    assert agent.calls[-1]["tools"].names() == ["web_search", "check_messages", "remove_fake_message"]  # kiểm chứng tin không cần sống tự chủ
     assert (call["ctx"].is_owner, call["ctx"].huts_dir, call["ctx"].data_dir, call["ctx"].chat_id) == (False, None, None, ROOM_ID)
 
 
@@ -480,7 +480,7 @@ async def test_an_own_key_reaches_neither_the_state_file_nor_the_log(room, agent
     assert "test-key" not in record.getMessage()
 
 
-# ---------- goi_agent ----------
+# ---------- ask_agent ----------
 
 
 async def test_ask_answers_at_once_and_stays_out_of_the_group_context(room, agent):
@@ -497,7 +497,7 @@ async def test_ask_refuses_unknown_loops_and_too_deep(room, agent):
     assert "Không có agent" in (await room.ask(MAIN_ID, "Nobody", "x"))["error"]
     assert "đang chờ" in (await room.ask("mira", "Khoa", "x", chain=("khoa", "mira")))["error"]
     await room.ask(MAIN_ID, "Mira", "x")
-    assert "goi_agent" in [t for t in agent.calls[-1]["tools"]._tools] and agent.calls[-1]["ctx"].call_agent is not None
+    assert "ask_agent" in [t for t in agent.calls[-1]["tools"]._tools] and agent.calls[-1]["ctx"].call_agent is not None
     await room.ask("mira", "Khoa", "x", chain=(MAIN_ID, "mira"))
     assert agent.calls[-1]["ctx"].call_agent is None
 
@@ -513,7 +513,7 @@ async def test_ask_times_out_and_reports_errors(room, agent, monkeypatch):
 
 async def test_the_zalo_bot_can_hand_work_to_an_agent(room, agent):
     bot = room.bot
-    bot.tool_names = ["goi_agent"]
+    bot.tool_names = ["ask_agent"]
     bot.groups.set_allowed("group-1", True) if hasattr(bot.groups, "set_allowed") else None
     await bot.handle_payload(event("chào", chat_id="owner-1", from_id="owner-1", chat_type="PRIVATE"))
     await bot.drain()
@@ -523,7 +523,7 @@ async def test_the_zalo_bot_can_hand_work_to_an_agent(room, agent):
     room_settings.save(bot.settings, {"paused": True})
     await bot.handle_payload(event("chào", chat_id="owner-1", from_id="owner-1", chat_type="PRIVATE"))
     await bot.drain()
-    assert "goi_agent" not in agent.calls[-1]["system"] and agent.calls[-1]["ctx"].call_agent is None
+    assert "ask_agent" not in agent.calls[-1]["system"] and agent.calls[-1]["ctx"].call_agent is None
 
 
 async def test_tool_is_hidden_unless_the_room_runs():
@@ -531,8 +531,8 @@ async def test_tool_is_hidden_unless_the_room_runs():
     assert registry.names() == []
     call_agent.configure(lambda: True)
     try:
-        assert registry.names() == ["goi_agent"]
-        assert "error" in await registry.call("goi_agent", {"ten": "Mira", "yeu_cau": "x"}, ToolContext("c", "u", "An", False))
+        assert registry.names() == ["ask_agent"]
+        assert "error" in await registry.call("ask_agent", {"ten": "Mira", "yeu_cau": "x"}, ToolContext("c", "u", "An", False))
     finally:
         call_agent.configure(lambda: False)
 
@@ -596,7 +596,7 @@ async def test_real_agent_speaks_with_its_own_tools_and_leaves_a_trace(room):
     assert said(room)[-1] == ("mira", "Vàng 80 triệu, @Khoa tính thử nhé") and room.store.messages(1)[0]["to"] == ["khoa"]
     model, config = Models.requests[0]
     declared = [d.name for t in config.tools for d in t.function_declarations or []]
-    assert model == "gemini-rieng" and declared == ["tim_web", "ghi_nho", "lich_cua_toi", "kiem_tra_tin", "go_tin_gia"]  # không có tool lịch, không có goi_agent
+    assert model == "gemini-rieng" and declared == ["web_search", "remember", "my_schedule", "check_messages", "remove_fake_message"]  # không có tool lịch, không có ask_agent
     hut = settings.huts_dir / ROOM_ID
     assert [e["kind"] for e in call_trace.read_day(hut, call_trace.trace_days_of(hut)[0])] == ["agent:mira"]
 
@@ -606,14 +606,14 @@ async def test_an_active_project_gives_the_agents_tools_and_more_room_to_work(ro
 
     owner(room, "@Khoa chào")
     await room.tick()
-    assert "max_rounds" not in agent.calls[-1] and "du_an_ghi" not in agent.calls[-1]["tools"].names()
+    assert "max_rounds" not in agent.calls[-1] and "project_write" not in agent.calls[-1]["tools"].names()
     store = Projects(room.bot.settings)
     store.create("Game", "làm game rắn")
     store.update("game", active=True)
     owner(room, "@Khoa làm đi")
     await room.tick()
     call = agent.calls[-1]
-    assert "du_an_ghi" in call["tools"].names() and call["max_rounds"] == 10 and "làm game rắn" in call["system"]
+    assert "project_write" in call["tools"].names() and call["max_rounds"] == 10 and "làm game rắn" in call["system"]
 
 
 async def test_a_claim_without_a_tool_is_rewritten_before_it_is_posted(room, agent):

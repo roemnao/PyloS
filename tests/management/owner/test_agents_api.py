@@ -28,8 +28,8 @@ def test_needs_the_token(client):  # noqa: F811
 def test_manage_one_agent(web):
     names = [a["name"] for a in web.get("/api/agents").json()["agents"]]
     assert names == ["Pylos", "Mira", "Khoa"]
-    made = web.post("/api/agents", json={"name": "Na", "role": "viết lách", "tools": ["tim_web", "ghi_khai_niem"]}).json()["agent"]
-    assert made["id"] == "na" and made["tools"] == ["tim_web"]
+    made = web.post("/api/agents", json={"name": "Na", "role": "viết lách", "tools": ["web_search", "save_term"]}).json()["agent"]
+    assert made["id"] == "na" and made["tools"] == ["web_search"]
     assert "viết lách" in web.get("/api/workspace/agents/na/SOUL.md").json()["content"]
     assert web.put("/api/workspace/agents/na/SOUL.md", json={"content": "mới"}).status_code == 200
     assert web.patch("/api/agents/na", json={"enabled": False, "model": "gemini-x"}).json()["agent"]["enabled"] is False

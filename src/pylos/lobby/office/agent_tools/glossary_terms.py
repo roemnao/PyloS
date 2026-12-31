@@ -1,4 +1,4 @@
-"""Tool ghi_khai_niem: ghi một từ riêng của nhóm vào glossary.md trong trí nhớ dài hạn của túp lều đó."""
+"""Tool save_term: ghi một từ riêng của nhóm vào glossary.md trong trí nhớ dài hạn của túp lều đó."""
 
 from __future__ import annotations
 
@@ -35,11 +35,11 @@ def configure(settings: Any) -> None:
 def _remember(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     if ctx.huts_dir is None:
         return {"error": "Ở đây không có trí nhớ dài hạn."}
-    aliases = args.get("cach_viet_khac") or []
+    aliases = args.get("aliases") or []
     if isinstance(aliases, str):
         aliases = aliases.split(",")
-    term = str(args.get("tu") or "")
-    meaning = str(args.get("nghia") or "")
+    term = str(args.get("term") or "")
+    meaning = str(args.get("meaning") or "")
     if ctx.message_text is not None and meaning.strip() and not _from_message(meaning, ctx.message_text):
         return {"error": OLD_MESSAGE}
     try:
@@ -52,7 +52,7 @@ def _remember(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
 
 TOOLS = [
     Tool(
-        name="ghi_khai_niem",
+        name="save_term",
         description=(
             "Ghi nhớ lâu dài nghĩa của một từ hoặc tên riêng của nhóm này (đơn vị, ban, project, biệt danh, viết tắt). "
             "TỰ GỌI ngay khi tin bạn đang trả lời giải thích một từ đó hoặc đính chính nghĩa đã ghi, không đợi ai nhờ, "
@@ -64,12 +64,12 @@ TOOLS = [
         parameters={
             "type": "object",
             "properties": {
-                "tu": {"type": "string", "description": "Từ chính, ví dụ 'ban công nghệ'."},
-                "cach_viet_khac": {"type": "array", "items": {"type": "string"},
+                "term": {"type": "string", "description": "Từ chính, ví dụ 'ban công nghệ'."},
+                "aliases": {"type": "array", "items": {"type": "string"},
                                    "description": "Các cách viết khác cùng chỉ một thứ, ví dụ ['bcn', 'ban']."},
-                "nghia": {"type": "string", "description": "Nghĩa, dùng chính lời người giải thích trong tin này, một đến hai câu."},
+                "meaning": {"type": "string", "description": "Nghĩa, dùng chính lời người giải thích trong tin này, một đến hai câu."},
             },
-            "required": ["tu", "nghia"],
+            "required": ["term", "meaning"],
         },
         enabled=lambda: _enabled,
     ),

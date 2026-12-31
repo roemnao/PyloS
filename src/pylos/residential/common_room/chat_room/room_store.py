@@ -7,7 +7,7 @@ Một tin: {id, t, from, name, text, to: [id agent được gọi], kind, task, 
   image  tên file ảnh đính kèm (room_media)
   tools  bằng chứng do hệ thống ghi: tool đã chạy trong lượt viết tin đó ([] = không dùng tool nào; không có = không rõ)
   kind   chat   tin trong nhóm
-         task   hỏi / đáp của một việc agent giao cho nhau bằng tool goi_agent (`task` = mã việc). Có thể chứa chuyện của
+         task   hỏi / đáp của một việc agent giao cho nhau bằng tool ask_agent (`task` = mã việc). Có thể chứa chuyện của
                 người dùng Zalo nên chỉ người trong việc đó và chủ hệ thống thấy, không lẫn vào ngữ cảnh chat của nhóm
          clear  mốc xoá đoạn chat
          retract  gỡ tin giả (`target` = id tin bị gỡ, `text` = lý do)

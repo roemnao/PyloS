@@ -54,7 +54,7 @@ def agent():
 
 @pytest.fixture
 def room(make_bot):
-    return ChatRoom(make_bot(), ToolRegistry([Tool("tim_web", "tìm", lambda a, c: {})]))
+    return ChatRoom(make_bot(), ToolRegistry([Tool("web_search", "tìm", lambda a, c: {})]))
 
 
 @pytest.fixture
@@ -321,7 +321,7 @@ async def test_free_time_is_spent_alone_with_own_tools(room, life, agent):
     result = await do(life, "free")
     system, prompt, ctx, overrides = agent.replies[0]
     assert "giờ của riêng bạn" in prompt and "KHÔNG ở trên Zalo" in system and ctx.user_id == "mira" and not ctx.is_owner
-    assert overrides["tools"].names() == ["tim_web", "ghi_nho", "lich_cua_toi", "nhan_nhom"] and "cá voi" in result
+    assert overrides["tools"].names() == ["web_search", "remember", "my_schedule", "post_to_group"] and "cá voi" in result
     home = life.apartment("mira")
     assert "cá voi" in home.diary.read_all()[0]["text"] and home.notes.read_all()[0]["text"] == "Hôm nay mình đọc về cá voi."
     assert room.used["mira"]["background"] == 50 and life.apartment("khoa").diary.read_all() == []
@@ -329,15 +329,15 @@ async def test_free_time_is_spent_alone_with_own_tools(room, life, agent):
 
 async def test_self_tools_reach_only_the_agent_itself(room, life):
     tools = {t.name: t for t in life.tools(life.registry.get("mira"), post=True)}
-    assert tools["ghi_nho"].handler({"noi_dung": "Điều đáng nhớ"}, None) == {"ok": True}
-    made = tools["lich_cua_toi"].handler({"viec": "them", "ten": "Đọc", "luc": "8:00", "noi_dung": "đọc sách"}, None)
-    assert made["ok"] and life.book("mira").get(made["ma"]).by == SELF and life.book("khoa").get(made["ma"]) is None
-    assert "error" in tools["lich_cua_toi"].handler({"viec": "xoa", "ma": "dream"}, None)
-    assert "error" in tools["lich_cua_toi"].handler({"viec": "them", "ten": "Spam", "luc": "mỗi 5 phút", "noi_dung": "x"}, None)
-    assert tools["nhan_nhom"].handler({"noi_dung": "@Khoa xem này"}, None) == {"ok": True}
+    assert tools["remember"].handler({"content": "Điều đáng nhớ"}, None) == {"ok": True}
+    made = tools["my_schedule"].handler({"action": "add", "title": "Đọc", "when": "8:00", "content": "đọc sách"}, None)
+    assert made["ok"] and life.book("mira").get(made["id"]).by == SELF and life.book("khoa").get(made["id"]) is None
+    assert "error" in tools["my_schedule"].handler({"action": "delete", "id": "dream"}, None)
+    assert "error" in tools["my_schedule"].handler({"action": "add", "title": "Spam", "when": "mỗi 5 phút", "content": "x"}, None)
+    assert tools["post_to_group"].handler({"content": "@Khoa xem này"}, None) == {"ok": True}
     assert room.store.messages(1)[0]["to"] == ["khoa"]
     room_settings.save(room.bot.settings, {"paused": True})
-    assert "error" in tools["nhan_nhom"].handler({"noi_dung": "alo"}, None)
+    assert "error" in tools["post_to_group"].handler({"content": "alo"}, None)
 
 
 async def test_background_work_leaves_quota_for_talking(room, life):

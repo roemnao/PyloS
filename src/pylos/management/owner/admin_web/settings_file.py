@@ -49,7 +49,7 @@ FIELDS: tuple[FieldSpec, ...] = (
               kind="int", group="Bộ lọc & memorydata"),
     FieldSpec("MEMORY_SUMMARY_WORDS", "Số từ nhớ được từ các ngày trước",
               "Sang ngày mới, memorydata của ngày cũ được tóm tắt trong tối đa từng này từ và đặt ở đầu file hôm nay; "
-              "file cũ chuyển vào lost_memory/ của túp lều (bot không đọc nữa). Bot thấy tóm tắt khi gọi doc_memorydata. "
+              "file cũ chuyển vào lost_memory/ của túp lều (bot không đọc nữa). Bot thấy tóm tắt khi gọi read_chat_history. "
               "Tóm tắt dùng model bộ lọc và tính vào hạn mức token. 0 = không tóm tắt (chỉ cất file cũ).",
               kind="int", group="Bộ lọc & memorydata"),
     FieldSpec("EVALUATE_MESSAGES", "Số tin bot đọc lại khi /evaluate",
@@ -98,10 +98,10 @@ FIELDS: tuple[FieldSpec, ...] = (
               "Vượt thì bot im lặng bỏ qua tệp. 0 = không giới hạn.",
               kind="int", group="Ảnh, video & web"),
     FieldSpec("WEB_TOOLS", "Cho bot đọc link",
-              "Bật: bot đọc nội dung trang web từ link người dùng gửi (tool doc_trang_web). Link tới máy nội bộ luôn bị chặn.",
+              "Bật: bot đọc nội dung trang web từ link người dùng gửi (tool read_web_page). Link tới máy nội bộ luôn bị chặn.",
               kind="bool", group="Ảnh, video & web"),
     FieldSpec("WEB_SEARCH", "Cho bot tìm trên web",
-              "Bật: bot tìm Google qua Gemini khi cần thông tin mới (tool tim_web). Cần WEB_TOOLS bật.",
+              "Bật: bot tìm Google qua Gemini khi cần thông tin mới (tool web_search). Cần WEB_TOOLS bật.",
               kind="bool", group="Ảnh, video & web"),
     FieldSpec("WEB_SEARCH_PROVIDER", "Nguồn tìm web",
               "auto: Google Search của Gemini, lỗi/hết hạn mức thì Tavily rồi Brave (nguồn nào có khoá). "
@@ -160,7 +160,7 @@ FIELDS: tuple[FieldSpec, ...] = (
               "Ví dụ https://iforgotmywayhome.vercel.app. Chỉ dùng để giao lịch và liên kết Zalo (cần thêm khoá SCHEDULE_API_KEY bên dưới).",
               group="Bot lịch (giao lịch qua web)"),
     FieldSpec("SCHEDULE_OWNER_ONLY", "Chỉ chủ bot được thêm/xem lịch riêng",
-              "Lịch riêng trên web (them_lich_hen, xem_lich...). Bật: chỉ OWNER_ZALO_ID. Tắt: ai nhắn bot cũng được.",
+              "Lịch riêng trên web (add_appointment, view_agenda...). Bật: chỉ OWNER_ZALO_ID. Tắt: ai nhắn bot cũng được.",
               kind="bool", group="Bot lịch (giao lịch qua web)"),
     FieldSpec("ASSIGN_ALLOWED", "Ai được giao lịch cho người khác",
               "owner: chỉ owner và các leader (đặt bằng /add leader trong từng nhóm) giao lịch cho người khác; basic-user chỉ thêm lịch cho chính mình. all: ai cũng giao được (coi mọi người là leader).",
@@ -183,7 +183,7 @@ FIELDS: tuple[FieldSpec, ...] = (
               "Dùng cho model Cloudflare Workers AI (ví dụ tạo ảnh). Lấy ở dash.cloudflare.com > Workers & Pages > Overview. "
               "Key nào dùng được model nào ghi ở model_keys.md (lobby/office/model_calls).", group="Cloudflare"),
     FieldSpec("IMAGE_GEN", "Cho bot tạo ảnh",
-              "Bật: bot tạo ảnh khi được nhờ (tool tao_anh). Cần key Cloudflare và model nhiệm vụ image trong SOUL.md.",
+              "Bật: bot tạo ảnh khi được nhờ (tool create_image). Cần key Cloudflare và model nhiệm vụ image trong SOUL.md.",
               kind="bool", group="Tạo ảnh"),
     FieldSpec("IMAGE_STEPS", "Số bước tạo ảnh", "1-8. Nhiều bước hơn thì tốn hạn mức Cloudflare hơn.", kind="int", group="Tạo ảnh"),
     FieldSpec("IMAGE_PER_DAY", "Số ảnh tối đa mỗi ngày",
@@ -191,7 +191,7 @@ FIELDS: tuple[FieldSpec, ...] = (
               kind="int", group="Tạo ảnh"),
     FieldSpec("USER_IMAGES_PER_HOUR", "Số ảnh mỗi người mỗi giờ", "0 = không giới hạn.", kind="int", group="Tạo ảnh"),
     FieldSpec("DOC_TOOLS", "Cho bot làm việc với tài liệu",
-              "Bật: bot đọc, tạo, sửa tệp .docx / .md / .txt (tool ds_tai_lieu, doc_tai_lieu, tao_tai_lieu, sua_tai_lieu) và nhận tệp người dùng gửi.",
+              "Bật: bot đọc, tạo, sửa tệp .docx / .md / .txt (tool list_documents, read_document, create_document, edit_document) và nhận tệp người dùng gửi.",
               kind="bool", group="Tài liệu"),
     FieldSpec("DOCS_PER_DAY", "Số lần tạo / sửa tài liệu mỗi ngày", "Đọc không tính. 0 = không giới hạn.", kind="int", group="Tài liệu"),
     FieldSpec("USER_DOCS_PER_HOUR", "Số lần tạo / sửa mỗi người mỗi giờ", "0 = không giới hạn.", kind="int", group="Tài liệu"),

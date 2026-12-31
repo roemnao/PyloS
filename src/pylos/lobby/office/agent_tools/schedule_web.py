@@ -75,7 +75,7 @@ async def _list_tasks(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
 async def _complete_task(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     task_id = str(args.get("id") or "").strip()
     if not task_id:
-        return {"error": "Thiếu id việc (lấy bằng danh_sach_viec)."}
+        return {"error": "Thiếu id việc (lấy bằng list_tasks)."}
     result = await _request("PATCH", f"/tasks/{quote(task_id, safe='')}", json={"zaloUid": ctx.user_id, "done": True})
     return result if "error" in result else {"ok": True, "task": result}
 
@@ -93,7 +93,7 @@ def _tools() -> list[Tool]:
     owner_only = _owner_only()
     return [
         Tool(
-            name="them_lich_hen",
+            name="add_appointment",
             description=(
                 "Thêm lịch hẹn / sự kiện / lời nhắc có giờ cụ thể vào web bot lịch, vào lịch riêng của chính người đang nhắn. "
                 "Tự lên Google Lịch của họ nếu đã cho phép. Dùng khi được bảo thêm lịch, đặt lịch, nhắc lúc mấy giờ."
@@ -113,7 +113,7 @@ def _tools() -> list[Tool]:
             owner_only=owner_only,
         ),
         Tool(
-            name="them_viec",
+            name="add_task",
             description=(
                 "Thêm việc cần làm (to-do) vào web quản lý thời gian, có thể kèm hạn chót. "
                 "Dùng cho việc không có giờ hẹn cố định, ví dụ 'nhớ nộp báo cáo trước thứ 6'."
@@ -133,7 +133,7 @@ def _tools() -> list[Tool]:
             owner_only=owner_only,
         ),
         Tool(
-            name="xem_lich",
+            name="view_agenda",
             description="Xem lịch hẹn và việc đến hạn của một ngày trên web quản lý thời gian.",
             handler=_agenda,
             parameters={
@@ -143,14 +143,14 @@ def _tools() -> list[Tool]:
             owner_only=owner_only,
         ),
         Tool(
-            name="danh_sach_viec",
+            name="list_tasks",
             description="Liệt kê các việc cần làm chưa xong (kèm id) trên web quản lý thời gian.",
             handler=_list_tasks,
             owner_only=owner_only,
         ),
         Tool(
-            name="xong_viec",
-            description="Đánh dấu một việc là đã xong. Lấy id bằng danh_sach_viec trước.",
+            name="complete_task",
+            description="Đánh dấu một việc là đã xong. Lấy id bằng list_tasks trước.",
             handler=_complete_task,
             parameters={"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]},
             owner_only=owner_only,

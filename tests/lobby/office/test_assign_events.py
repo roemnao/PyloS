@@ -52,28 +52,28 @@ def calbot(web):
 
 async def test_assign_sends_people_and_source_and_reports_unlinked(tmp_path, calbot):
     c = ctx(tmp_path, mentions=("u-an", "u-binh"))
-    res = await assign_events._assign({"tieu_de": "Họp", "bat_dau": "2026-10-30T09:00:00+07:00", "ghi_chu": "P301",
-                                       "nguoi_nhan": ["An", "Bình"]}, c)
+    res = await assign_events._assign({"title": "Họp", "start": "2026-10-30T09:00:00+07:00", "note": "P301",
+                                       "assignees": ["An", "Bình"]}, c)
     sent = calbot.bodies("POST", "/assign")[0]
     assert sent["assignees"] == [{"zaloUid": "u-an", "name": "Nguyễn Văn An"}, {"zaloUid": "u-binh", "name": "Trần Thị Bình"}]
     assert sent["title"] == "Họp" and sent["start"] == "2026-10-30T09:00:00+07:00" and sent["note"] == "P301"
     assert sent["source"] == {"chatId": "g1", "chatName": "Nhóm dự án", "senderId": "u-boss", "senderName": "Sếp", "messageId": "m1"}
-    assert res["ok"] and res["ma_lich"] == "e1" and res["da_giao"] == ["Nguyễn Văn An"]
+    assert res["ok"] and res["event_id"] == "e1" and res["da_giao"] == ["Nguyễn Văn An"]
     assert res["chua_lien_ket"] == ["Trần Thị Bình"] and "https://web.example/app/" in res["huong_dan_chua_lien_ket"]
     assert assign_events.recent_in_chat(c)[0]["eventId"] == "e1"
 
     # Cả ngày; không có ai để giao thì báo lỗi, không gọi web.
-    await assign_events._assign({"tieu_de": "Nghỉ", "bat_dau": "2026-11-02", "ca_ngay": True, "nguoi_nhan": ["Hoàng Anh"]}, ctx(tmp_path))
+    await assign_events._assign({"title": "Nghỉ", "start": "2026-11-02", "all_day": True, "assignees": ["Hoàng Anh"]}, ctx(tmp_path))
     assert calbot.bodies("POST", "/assign")[1]["allDay"] is True
-    res = await assign_events._assign({"tieu_de": "X", "bat_dau": "2026-10-30T09:00:00+07:00", "nguoi_nhan": ["Châu"]}, ctx(tmp_path))
+    res = await assign_events._assign({"title": "X", "start": "2026-10-30T09:00:00+07:00", "assignees": ["Châu"]}, ctx(tmp_path))
     assert "@tag" in res["error"] and "Châu" in res["error"]
     assert len(calbot.bodies("POST", "/assign")) == 2
 
 
 async def test_update_and_cancel_the_latest_event_by_default(tmp_path, calbot):
     c = ctx(tmp_path, mentions=("u-an",))
-    await assign_events._assign({"tieu_de": "Họp", "bat_dau": "2026-10-30T09:00:00+07:00"}, c)
-    res = await assign_events._update({"bat_dau": "2026-10-30T10:00:00+07:00", "them_nguoi": ["Hoàng Anh"], "bo_nguoi": ["Châu"]}, ctx(tmp_path))
+    await assign_events._assign({"title": "Họp", "start": "2026-10-30T09:00:00+07:00"}, c)
+    res = await assign_events._update({"start": "2026-10-30T10:00:00+07:00", "add_people": ["Hoàng Anh"], "remove_people": ["Châu"]}, ctx(tmp_path))
     assert calbot.bodies("PATCH", "/assign/e1")[0] == {"start": "2026-10-30T10:00:00+07:00", "add": [{"zaloUid": "u-anh", "name": "Hoàng Anh"}]}
     assert res["da_giao"] == ["An (cập nhật lịch)", "Hoàng Anh (thêm vào lịch)"] and res["khong_tim_thay"] == ["Châu"]
     assert [p["zaloUid"] for p in assign_events.recent_in_chat(c)[0]["assignees"]] == ["u-an", "u-anh"]
@@ -83,20 +83,20 @@ async def test_update_and_cancel_the_latest_event_by_default(tmp_path, calbot):
     assert res["ok"] and res["da_huy"] == "Họp" and res["xoa_khoi_lich_cua"] == ["An"]
     assert assign_events.recent_in_chat(c) == []
     assert "Chưa có lịch" in (await assign_events._cancel({}, ctx(tmp_path)))["error"]
-    assert "Chưa có lịch" in (await assign_events._update({"tieu_de": "x"}, ctx(tmp_path, chat_id="g2")))["error"]
+    assert "Chưa có lịch" in (await assign_events._update({"title": "x"}, ctx(tmp_path, chat_id="g2")))["error"]
 
 
 async def test_list_shows_who_has_it_in_their_app(tmp_path, calbot):
-    await assign_events._assign({"tieu_de": "Họp 1", "bat_dau": "2026-10-30T09:00:00+07:00", "nguoi_nhan": ["An"]}, ctx(tmp_path))
-    await assign_events._assign({"tieu_de": "Họp 2", "bat_dau": "2026-10-31T09:00:00+07:00", "nguoi_nhan": ["An", "Trần Thị Bình"]}, ctx(tmp_path))
+    await assign_events._assign({"title": "Họp 1", "start": "2026-10-30T09:00:00+07:00", "assignees": ["An"]}, ctx(tmp_path))
+    await assign_events._assign({"title": "Họp 2", "start": "2026-10-31T09:00:00+07:00", "assignees": ["An", "Trần Thị Bình"]}, ctx(tmp_path))
     res = await assign_events._list({}, ctx(tmp_path))
     first = res["lich_da_giao"][0]
-    assert first["ma_lich"] == "e2" and first["da_vao_app"] == ["An"] and first["chua_lien_ket"] == ["Bình"]
-    assert res["lich_da_giao"][1]["ma_lich"] == "e1" and "da_vao_app" not in res["lich_da_giao"][1]  # web không trả tình trạng
+    assert first["event_id"] == "e2" and first["da_vao_app"] == ["An"] and first["chua_lien_ket"] == ["Bình"]
+    assert res["lich_da_giao"][1]["event_id"] == "e1" and "da_vao_app" not in res["lich_da_giao"][1]  # web không trả tình trạng
 
 
 async def test_only_allowed_people_can_assign(tmp_path, calbot):
-    res = await assign_events._assign({"tieu_de": "Họp", "bat_dau": "2026-10-30T09:00:00+07:00", "nguoi_nhan": ["An"]},
+    res = await assign_events._assign({"title": "Họp", "start": "2026-10-30T09:00:00+07:00", "assignees": ["An"]},
                                       ctx(tmp_path, is_owner=False, can_assign=False))
     assert "chính mình" in res["error"] and calbot.bodies("POST", "/assign") == []
 
@@ -107,7 +107,7 @@ def test_tools_need_web_key(monkeypatch, tmp_path):
     assert assign_events._tools() == []
     monkeypatch.setenv("SCHEDULE_API_KEY", "k")
     tools = {t.name: t for t in assign_events._tools()}
-    assert set(tools) == {"giao_lich", "sua_lich", "huy_lich", "lich_da_giao", "lich_cua_toi"}
+    assert set(tools) == {"assign_event", "update_event", "cancel_event", "assigned_events", "my_events"}
     assert not any(t.owner_only for t in tools.values())  # quyền kiểm tra theo ASSIGN_ALLOWED (đổi được trên web)
 
 
@@ -119,14 +119,14 @@ def basic(tmp_path, **kw) -> ToolContext:
 
 
 async def test_basic_can_only_assign_to_self(tmp_path, calbot):
-    ev = {"tieu_de": "Nộp báo cáo", "bat_dau": "2026-10-30T09:00:00+07:00"}
+    ev = {"title": "Nộp báo cáo", "start": "2026-10-30T09:00:00+07:00"}
     res = await assign_events._assign(ev, basic(tmp_path))
     assert res["ok"] and calbot.bodies("POST", "/assign")[0]["assignees"] == [{"zaloUid": "u-an", "name": "Nguyễn Văn An"}]
     # "tôi", "mình" hoặc chính tên mình vẫn là chính mình.
-    res = await assign_events._assign({**ev, "nguoi_nhan": ["tôi", "Nguyễn Văn An"]}, basic(tmp_path))
+    res = await assign_events._assign({**ev, "assignees": ["tôi", "Nguyễn Văn An"]}, basic(tmp_path))
     assert res["ok"] and len(calbot.bodies("POST", "/assign")) == 2
     # @tag người khác, nêu tên người khác, đội, hoặc tên không có: đều bị từ chối và không gọi web.
-    for extra in ({"nguoi_nhan": ["Bình"]}, {"nhom": ["thietke"]}, {"nguoi_nhan": ["Châu"]}):
+    for extra in ({"assignees": ["Bình"]}, {"teams": ["thietke"]}, {"assignees": ["Châu"]}):
         res = await assign_events._assign({**ev, **extra}, basic(tmp_path))
         assert "chính mình" in res["error"], extra
     res = await assign_events._assign(ev, basic(tmp_path, mentions=("u-binh",)))
@@ -136,21 +136,21 @@ async def test_basic_can_only_assign_to_self(tmp_path, calbot):
 
 async def test_basic_edits_only_own_events(tmp_path, calbot):
     boss = ctx(tmp_path)
-    await assign_events._assign({"tieu_de": "Họp", "bat_dau": "2026-10-30T09:00:00+07:00", "nguoi_nhan": ["An"]}, boss)  # e1: sếp giao An
+    await assign_events._assign({"title": "Họp", "start": "2026-10-30T09:00:00+07:00", "assignees": ["An"]}, boss)  # e1: sếp giao An
     me = basic(tmp_path)
-    assert "chính bạn" in (await assign_events._cancel({"ma_lich": "e1"}, me))["error"]  # lịch do sếp tạo
+    assert "chính bạn" in (await assign_events._cancel({"event_id": "e1"}, me))["error"]  # lịch do sếp tạo
     assert "Chưa có lịch" in (await assign_events._cancel({}, me))["error"]  # chưa có lịch nào của mình
-    await assign_events._assign({"tieu_de": "Việc riêng", "bat_dau": "2026-10-31T09:00:00+07:00"}, me)  # e2
-    assert "chính mình" in (await assign_events._update({"ma_lich": "e2", "them_nguoi": ["Bình"]}, me))["error"]
+    await assign_events._assign({"title": "Việc riêng", "start": "2026-10-31T09:00:00+07:00"}, me)  # e2
+    assert "chính mình" in (await assign_events._update({"event_id": "e2", "add_people": ["Bình"]}, me))["error"]
     assert calbot.bodies("PATCH", "/assign/e1") == []
 
 
 async def test_leader_assigns_to_team(tmp_path, calbot):
     teams = {"thiet ke": ["u-an", "u-anh"]}
     c = ctx(tmp_path, teams=teams)
-    res = await assign_events._assign({"tieu_de": "Họp", "bat_dau": "2026-10-30T09:00:00+07:00", "nhom": ["Thiết kế"]}, c)
+    res = await assign_events._assign({"title": "Họp", "start": "2026-10-30T09:00:00+07:00", "teams": ["Thiết kế"]}, c)
     assert [a["zaloUid"] for a in calbot.bodies("POST", "/assign")[0]["assignees"]] == ["u-an", "u-anh"]
-    res = await assign_events._assign({"tieu_de": "Họp", "bat_dau": "2026-10-30T09:00:00+07:00", "nhom": ["Nhóm marketing"], "nguoi_nhan": ["An"]}, c)
+    res = await assign_events._assign({"title": "Họp", "start": "2026-10-30T09:00:00+07:00", "teams": ["Nhóm marketing"], "assignees": ["An"]}, c)
     assert res["khong_tim_thay"] == ["đội Nhóm marketing"] and len(calbot.bodies("POST", "/assign")) == 2
 
 
@@ -168,6 +168,6 @@ async def test_my_upcoming_events(tmp_path):
     remember("e5", "Đã huỷ", "2099-02-01T09:00:00+07:00", ["u-an"])
     assign_events._forget(boss, "e5")
     mine = await assign_events._mine({}, basic(tmp_path))
-    assert [i["tieu_de"] for i in mine["lich_cua_toi"]] == ["Trước", "Sau"]
-    assert (await assign_events._mine({"so_luong": 1}, basic(tmp_path)))["lich_cua_toi"][0]["tieu_de"] == "Trước"
+    assert [i["title"] for i in mine["lich_cua_toi"]] == ["Trước", "Sau"]
+    assert (await assign_events._mine({"limit": 1}, basic(tmp_path)))["lich_cua_toi"][0]["title"] == "Trước"
     assert (await assign_events._mine({}, basic(tmp_path, user_id="u-khac")))["lich_cua_toi"] == []

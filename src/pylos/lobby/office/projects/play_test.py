@@ -113,11 +113,11 @@ async def play(store: Projects, project: str, branch: str, actions: list[Any]) -
         touch = await context.new_cdp_session(page)
         for index, action in enumerate(actions[:MAX_ACTIONS], 1):
             action = action if isinstance(action, dict) else {}
-            kind = str(action.get("loai") or "cham")
+            kind = str(action.get("type") or "tap")
             x, y = _percent(action.get("x"), WIDTH), _percent(action.get("y"), HEIGHT)
-            if kind == "cho":
-                await page.wait_for_timeout(int(min(5.0, max(0.1, float(action.get("giay") or 1))) * 1000))
-            elif kind == "vuot":
+            if kind == "wait":
+                await page.wait_for_timeout(int(min(5.0, max(0.1, float(action.get("seconds") or 1))) * 1000))
+            elif kind == "swipe":
                 x2, y2 = _percent(action.get("x2"), WIDTH), _percent(action.get("y2"), HEIGHT)
                 await touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
                 for step in range(1, 9):
@@ -129,7 +129,7 @@ async def play(store: Projects, project: str, branch: str, actions: list[Any]) -
                 await page.touchscreen.tap(x, y)
             await page.wait_for_timeout(300)
             now = await page.screenshot()
-            report["thao_tac"].append({"buoc": index, "loai": kind, "man_hinh_doi": now != last})
+            report["thao_tac"].append({"buoc": index, "type": kind, "man_hinh_doi": now != last})
             last = now
         report["chu_tren_man_hinh"] = (await page.evaluate("() => document.body ? document.body.innerText : ''"))[:600]
 

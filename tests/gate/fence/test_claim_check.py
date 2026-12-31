@@ -19,22 +19,27 @@ def test_ordinary_talk_passes(text):
 
 
 def test_only_a_working_tool_is_proof():
-    assert proven(["tim_web"]) and not proven([]) and not proven(["ghi_nho", "tim_web (lỗi)"])
+    assert proven(["web_search"]) and not proven([]) and not proven(["remember", "web_search (lỗi)"])
 
 
 def test_promises_count_only_when_the_agent_could_do_the_work():
     text = "Tôi sẽ triển khai thêm mảng objects trên nhánh. Đã bắt đầu thực hiện."
     assert is_fake(text, []) and is_fake("Để tôi đọc file index.html", [], can_work=True)
     assert not is_fake("Để tôi đọc file index.html", [])
-    assert not is_fake("Tôi sẽ sửa tiếp, vừa đọc xong.", ["du_an_doc"], can_work=True)
+    assert not is_fake("Tôi sẽ sửa tiếp, vừa đọc xong.", ["project_read"], can_work=True)
     assert not is_fake("Tôi sẽ không đào sâu nữa.", [], can_work=True)
 
 
 def test_nobody_can_run_code():
-    assert is_fake("Khung code đã chạy được, nhưng thiếu va chạm.", ["du_an_doc"])
+    assert is_fake("Khung code đã chạy được, nhưng thiếu va chạm.", ["project_read"])
     assert not is_fake("Code chưa chạy thử, bạn thử giúp. Đã chạy được chưa thì mình không biết.".split(".")[0], [])
 
 
 def test_saying_it_ran_needs_the_run_tool():
-    assert not is_fake("Mình đã chạy thử, không có lỗi.", ["du_an_chay_thu"])
-    assert is_fake("Mình đã chạy thử, không có lỗi.", ["du_an_doc", "du_an_chay_thu (lỗi)"])
+    assert not is_fake("Mình đã chạy thử, không có lỗi.", ["project_play_test"])
+    assert is_fake("Mình đã chạy thử, không có lỗi.", ["project_read", "project_play_test (lỗi)"])
+
+
+def test_old_vietnamese_tool_names_in_stored_data_still_count():
+    assert proven(["du_an_ghi"]) and not proven(["ghi_nho", "tim_web (lỗi)"])
+    assert not is_fake("Mình đã chạy thử, không lỗi.", ["du_an_chay_thu"])

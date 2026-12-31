@@ -36,7 +36,7 @@ NO_PERMISSION = ONLY_SELF  # tên cũ, giữ cho test và tool tự viết
 NOT_YOURS = "Bạn chỉ sửa / huỷ được lịch do chính bạn tạo cho chính bạn. Nhờ leader xử lý lịch này."
 SELF_WORDS = {"toi", "minh", "tui", "me", "ban than", "chinh toi", "chinh minh"}
 _TIME_HINT = ("ISO 8601 kèm múi giờ Việt Nam, ví dụ 2026-10-30T14:00:00+07:00 (tính từ ngày giờ trong phần Bối cảnh). "
-              "Lịch cả ngày: YYYY-MM-DD và ca_ngay=true.")
+              "Lịch cả ngày: YYYY-MM-DD và all_day=true.")
 
 
 # ---------- người nhận ----------
@@ -141,7 +141,7 @@ def _is_own(ctx: ToolContext, record: dict[str, Any]) -> bool:
 
 def _event_id(ctx: ToolContext, args: dict[str, Any]) -> tuple[str | None, str | None]:
     """(mã lịch, lỗi). Basic chỉ được chọn lịch của chính mình."""
-    given = str(args.get("ma_lich") or "").strip()
+    given = str(args.get("event_id") or "").strip()
     if ctx.can_assign:
         if given:
             return given, None
@@ -155,11 +155,11 @@ def _event_id(ctx: ToolContext, args: dict[str, Any]) -> tuple[str | None, str |
 
 def _event_fields(args: dict[str, Any]) -> dict[str, Any]:
     body: dict[str, Any] = {}
-    for src, dst in (("tieu_de", "title"), ("bat_dau", "start"), ("ket_thuc", "end"), ("ghi_chu", "note")):
+    for src, dst in (("title", "title"), ("start", "start"), ("end", "end"), ("note", "note")):
         if args.get(src) not in (None, ""):
             body[dst] = args[src]
-    if args.get("ca_ngay") is not None:
-        body["allDay"] = bool(args["ca_ngay"])
+    if args.get("all_day") is not None:
+        body["allDay"] = bool(args["all_day"])
     return body
 
 
@@ -174,7 +174,7 @@ def _summary(result: dict[str, Any], missing: list[str], *, show_op: bool = Fals
     unlinked = _names(result.get("unlinked", []))
     out = {
         "ok": True,
-        "ma_lich": result.get("eventId"),
+        "event_id": result.get("eventId"),
         "lich": result.get("event"),
         "da_giao": [f"{a.get('name') or a.get('zaloUid')}" + (f" ({OPS.get(a.get('op'), a.get('op'))})" if show_op else "")
                     for a in result.get("assigned", [])],
@@ -183,7 +183,7 @@ def _summary(result: dict[str, Any], missing: list[str], *, show_op: bool = Fals
     if unlinked:
         out["huong_dan_chua_lien_ket"] = (
             f"Người chưa liên kết mở {result.get('appUrl') or 'web app iforgotmywayhome'}, đăng nhập Gmail, "
-            "lấy mã 6 số rồi nhắn riêng mã đó cho bot. Sau đó sửa lịch (sua_lich) để giao lại cho họ."
+            "lấy mã 6 số rồi nhắn riêng mã đó cho bot. Sau đó sửa lịch (update_event) để giao lại cho họ."
         )
     if missing:
         out["khong_tim_thay"] = missing
@@ -193,13 +193,13 @@ def _summary(result: dict[str, Any], missing: list[str], *, show_op: bool = Fals
 # ---------- tool ----------
 
 async def _assign(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
-    teams = [str(t) for t in (args.get("nhom") or [])]
+    teams = [str(t) for t in (args.get("teams") or [])]
     if ctx.can_assign:
-        assignees, missing = resolve_people(ctx, args.get("nguoi_nhan"), include_sender=bool(args.get("gom_nguoi_gui")),
+        assignees, missing = resolve_people(ctx, args.get("assignees"), include_sender=bool(args.get("include_sender")),
                                             teams=teams)
     else:
         # Basic: chỉ lịch cho chính mình. Người nêu tên / @tag / đội khác người gửi thì từ chối, không đoán ý.
-        named = [n for n in (args.get("nguoi_nhan") or []) if fold(str(n or "")).strip().lstrip("@") not in SELF_WORDS
+        named = [n for n in (args.get("assignees") or []) if fold(str(n or "")).strip().lstrip("@") not in SELF_WORDS
                  and str(n or "").strip()]
         others, missing = resolve_people(ctx, named, teams=teams)
         if teams or missing or any(p["zaloUid"] != ctx.user_id for p in others):
@@ -221,7 +221,7 @@ async def _assign(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
 
 
 async def _update(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
-    if not ctx.can_assign and (args.get("them_nguoi") or args.get("bo_nguoi")):
+    if not ctx.can_assign and (args.get("add_people") or args.get("remove_people")):
         return {"error": ONLY_SELF}
     event_id, denied = _event_id(ctx, args)
     if denied:
@@ -229,9 +229,9 @@ async def _update(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     if not event_id:
         return {"error": "Chưa có lịch nào được giao trong nhóm này để sửa."}
     body = _event_fields(args)
-    add, missing_add = resolve_people(ctx, args.get("them_nguoi"), use_mentions=False,
-                                      include_sender=bool(args.get("gom_nguoi_gui")))
-    remove, missing_remove = resolve_people(ctx, args.get("bo_nguoi"), use_mentions=False)
+    add, missing_add = resolve_people(ctx, args.get("add_people"), use_mentions=False,
+                                      include_sender=bool(args.get("include_sender")))
+    remove, missing_remove = resolve_people(ctx, args.get("remove_people"), use_mentions=False)
     if add:
         body["add"] = add
     if remove:
@@ -258,25 +258,25 @@ async def _cancel(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     if "error" in result:
         return {"error": result["error"]}
     _forget(ctx, event_id)
-    return {"ok": True, "ma_lich": event_id, "da_huy": result.get("event", {}).get("title"),
+    return {"ok": True, "event_id": event_id, "da_huy": result.get("event", {}).get("title"),
             "xoa_khoi_lich_cua": _names(result.get("assigned", []))}
 
 
 async def _list(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     try:
-        n = max(1, min(10, int(args.get("so_luong") or 5)))
+        n = max(1, min(10, int(args.get("limit") or 5)))
     except (TypeError, ValueError):
         n = 5
     items = []
     for r in recent_in_chat(ctx, n):
-        item = {"ma_lich": r["eventId"], "tieu_de": r.get("title"), "bat_dau": r.get("start"), "ca_ngay": r.get("allDay"),
-                "nguoi_nhan": _names(r.get("assignees", []))}
+        item = {"event_id": r["eventId"], "title": r.get("title"), "start": r.get("start"), "all_day": r.get("allDay"),
+                "assignees": _names(r.get("assignees", []))}
         status = await server_client.request("GET", f"/assign/{quote(r['eventId'], safe='')}", timeout=10)
         if "error" not in status:
             item["da_vao_app"] = [a.get("name") or a.get("zaloUid") for a in status.get("assignees", []) if a.get("fetchedAt")]
             item["chua_lien_ket"] = [a.get("name") or a.get("zaloUid") for a in status.get("assignees", []) if not a.get("linked")]
         items.append(item)
-    return {"lich_da_giao": items} if items else {"lich_da_giao": [], "ghi_chu": "Chưa giao lịch nào trong nhóm này."}
+    return {"lich_da_giao": items} if items else {"lich_da_giao": [], "note": "Chưa giao lịch nào trong nhóm này."}
 
 
 def _start_dt(record: dict[str, Any]) -> datetime | None:
@@ -291,7 +291,7 @@ def _start_dt(record: dict[str, Any]) -> datetime | None:
 async def _mine(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     """Lịch sắp tới của chính người hỏi (trong mọi nhóm), lấy từ các lịch bot đã giao, không hỏi lại web."""
     try:
-        n = max(1, min(10, int(args.get("so_luong") or 5)))
+        n = max(1, min(10, int(args.get("limit") or 5)))
     except (TypeError, ValueError):
         n = 5
     store = _store(ctx)
@@ -304,17 +304,17 @@ async def _mine(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         if start is not None and (start >= now or (r.get("allDay") and start.date() >= now.date())):
             upcoming.append((start, r))
     upcoming.sort(key=lambda x: x[0])
-    items = [{"ma_lich": r["eventId"], "tieu_de": r.get("title"), "bat_dau": r.get("start"), "ca_ngay": r.get("allDay")}
+    items = [{"event_id": r["eventId"], "title": r.get("title"), "start": r.get("start"), "all_day": r.get("allDay")}
              for _, r in upcoming[:n]]
-    return {"lich_cua_toi": items} if items else {"lich_cua_toi": [], "ghi_chu": "Bạn chưa có lịch nào sắp tới qua bot."}
+    return {"lich_cua_toi": items} if items else {"lich_cua_toi": [], "note": "Bạn chưa có lịch nào sắp tới qua bot."}
 
 
 _EVENT_PROPS = {
-    "tieu_de": {"type": "string", "description": "Tên lịch ngắn gọn, ví dụ 'Họp kế hoạch quý IV'"},
-    "bat_dau": {"type": "string", "description": "Thời điểm bắt đầu, " + _TIME_HINT},
-    "ket_thuc": {"type": "string", "description": "Thời điểm kết thúc (không bắt buộc), " + _TIME_HINT},
-    "ca_ngay": {"type": "boolean", "description": "true nếu là lịch cả ngày, không có giờ"},
-    "ghi_chu": {"type": "string", "description": "Địa điểm, link, ghi chú (không bắt buộc)"},
+    "title": {"type": "string", "description": "Tên lịch ngắn gọn, ví dụ 'Họp kế hoạch quý IV'"},
+    "start": {"type": "string", "description": "Thời điểm bắt đầu, " + _TIME_HINT},
+    "end": {"type": "string", "description": "Thời điểm kết thúc (không bắt buộc), " + _TIME_HINT},
+    "all_day": {"type": "boolean", "description": "true nếu là lịch cả ngày, không có giờ"},
+    "note": {"type": "string", "description": "Địa điểm, link, ghi chú (không bắt buộc)"},
 }
 _PEOPLE = {"type": "array", "items": {"type": "string"}}
 
@@ -324,10 +324,10 @@ def _tools() -> list[Tool]:
         return []
     return [
         Tool(
-            name="giao_lich",
+            name="assign_event",
             description=(
                 "Giao lịch (họp, hẹn, việc có giờ) cho người được @tag, được nhắc tên, hoặc cho cả một đội (tham số nhom). "
-                "Leader / owner giao được cho người khác; basic-user chỉ thêm được lịch cho CHÍNH MÌNH (bỏ trống nguoi_nhan). "
+                "Leader / owner giao được cho người khác; basic-user chỉ thêm được lịch cho CHÍNH MÌNH (bỏ trống assignees). "
                 "Lịch tự vào Google Lịch của từng người qua app iforgotmywayhome. Sau khi giao, trả lời trong nhóm: "
                 "ai đã nhận, ai chưa liên kết app (nhắc họ làm theo huong_dan_chua_lien_ket), ai không tìm thấy."
             ),
@@ -336,50 +336,50 @@ def _tools() -> list[Tool]:
                 "type": "object",
                 "properties": {
                     **_EVENT_PROPS,
-                    "nguoi_nhan": {**_PEOPLE, "description": "Tên những người nhận như trong tin (không cần @). "
+                    "assignees": {**_PEOPLE, "description": "Tên những người nhận như trong tin (không cần @). "
                                                              "Người được @tag thật luôn được tính, kể cả khi bỏ sót ở đây."},
-                    "nhom": {**_PEOPLE, "description": "Tên các đội (đặt bằng /team) được giao: mọi thành viên đội đều nhận lịch. "
+                    "teams": {**_PEOPLE, "description": "Tên các đội (đặt bằng /team) được giao: mọi thành viên đội đều nhận lịch. "
                                                        "Chỉ leader / owner."},
-                    "gom_nguoi_gui": {"type": "boolean", "description": "true nếu người gửi tin cũng nhận lịch (vd 'giao cho tôi và An')"},
+                    "include_sender": {"type": "boolean", "description": "true nếu người gửi tin cũng nhận lịch (vd 'giao cho tôi và An')"},
                 },
-                "required": ["tieu_de", "bat_dau"],
+                "required": ["title", "start"],
             },
         ),
         Tool(
-            name="sua_lich",
+            name="update_event",
             description=(
-                "Sửa lịch đã giao: đổi giờ, tiêu đề, ghi chú, thêm hoặc bớt người nhận. Không có ma_lich thì sửa lịch "
+                "Sửa lịch đã giao: đổi giờ, tiêu đề, ghi chú, thêm hoặc bớt người nhận. Không có event_id thì sửa lịch "
                 "giao gần nhất trong nhóm này ('dời cuộc họp lúc nãy sang 10h'). Người bị bớt sẽ bị xoá lịch khỏi Google Lịch."
             ),
             handler=_update,
             parameters={
                 "type": "object",
                 "properties": {
-                    "ma_lich": {"type": "string", "description": "Mã lịch (từ giao_lich / lich_da_giao); bỏ trống = lịch gần nhất"},
+                    "event_id": {"type": "string", "description": "Mã lịch (từ assign_event / assigned_events); bỏ trống = lịch gần nhất"},
                     **_EVENT_PROPS,
-                    "them_nguoi": {**_PEOPLE, "description": "Tên người được thêm vào lịch"},
-                    "bo_nguoi": {**_PEOPLE, "description": "Tên người bị bỏ khỏi lịch"},
-                    "gom_nguoi_gui": {"type": "boolean", "description": "true nếu thêm chính người gửi tin"},
+                    "add_people": {**_PEOPLE, "description": "Tên người được thêm vào lịch"},
+                    "remove_people": {**_PEOPLE, "description": "Tên người bị bỏ khỏi lịch"},
+                    "include_sender": {"type": "boolean", "description": "true nếu thêm chính người gửi tin"},
                 },
             },
         ),
         Tool(
-            name="huy_lich",
-            description="Huỷ lịch đã giao: xoá khỏi Google Lịch của mọi người đã nhận. Không có ma_lich thì huỷ lịch giao gần nhất trong nhóm này.",
+            name="cancel_event",
+            description="Huỷ lịch đã giao: xoá khỏi Google Lịch của mọi người đã nhận. Không có event_id thì huỷ lịch giao gần nhất trong nhóm này.",
             handler=_cancel,
-            parameters={"type": "object", "properties": {"ma_lich": {"type": "string"}}},
+            parameters={"type": "object", "properties": {"event_id": {"type": "string"}}},
         ),
         Tool(
-            name="lich_cua_toi",
+            name="my_events",
             description="Xem các lịch sắp tới của chính người đang nhắn (đã được giao qua bot, ở mọi nhóm). Ai cũng dùng được.",
             handler=_mine,
-            parameters={"type": "object", "properties": {"so_luong": {"type": "integer", "description": "Số lịch (1–10), mặc định 5"}}},
+            parameters={"type": "object", "properties": {"limit": {"type": "integer", "description": "Số lịch (1–10), mặc định 5"}}},
         ),
         Tool(
-            name="lich_da_giao",
+            name="assigned_events",
             description="Xem các lịch đã giao gần đây trong nhóm này (mã lịch, giờ, người nhận, ai đã nhận vào app). Dùng trước khi sửa / huỷ khi không rõ lịch nào.",
             handler=_list,
-            parameters={"type": "object", "properties": {"so_luong": {"type": "integer", "description": "Số lịch (1–10), mặc định 5"}}},
+            parameters={"type": "object", "properties": {"limit": {"type": "integer", "description": "Số lịch (1–10), mặc định 5"}}},
         ),
     ]
 

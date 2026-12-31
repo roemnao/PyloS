@@ -110,8 +110,8 @@ def read_slice(path: Path, start: int = 0, max_chars: int = 12000) -> dict:
     start = max(0, int(start))
     chunk = text[start:start + max_chars]
     end = start + len(chunk)
-    result = {"ten": path.name, "noi_dung": chunk, "tong_ky_tu": len(text)}
+    result = {"ten": path.name, "content": chunk, "tong_ky_tu": len(text)}
     if end < len(text):
         result["con_lai"] = len(text) - end
-        result["doc_tiep_tu_vi_tri"] = end
+        result["next_offset"] = end
     return result

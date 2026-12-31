@@ -1,4 +1,4 @@
-"""Tool tao_anh: bot tạo ảnh từ lời mô tả (model theo nhiệm vụ `image` trong SOUL.md, key theo model_keys.md).
+"""Tool create_image: bot tạo ảnh từ lời mô tả (model theo nhiệm vụ `image` trong SOUL.md, key theo model_keys.md).
 
 Tool tạo ảnh, lưu vào túp lều của chat (tự xoá cùng ảnh người dùng gửi) rồi đưa vào ToolContext.outbox;
 Bot gửi ảnh vào chat sau khi model trả lời. Tool ẩn khỏi model khi IMAGE_GEN tắt hoặc chưa có key dùng được."""
@@ -74,10 +74,10 @@ async def _create(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         result = await CONFIG.calls.generate_image(prompt[:MAX_PROMPT], model, fallbacks=fallbacks,
                                                    steps=CONFIG.steps, timeout=CONFIG.timeout)
     except ModelCallError as exc:
-        log.warning("tao_anh lỗi ở chat %s: %s", ctx.chat_id, exc)  # kết quả tool chỉ về model, nên ghi log để còn tra
+        log.warning("create_image lỗi ở chat %s: %s", ctx.chat_id, exc)  # kết quả tool chỉ về model, nên ghi log để còn tra
         if exc.rephrase:
             return {"error": f"Không tạo được ảnh: {exc}.",
-                    "goi_y": "Viết lại prompt khác (đổi từ, thêm bối cảnh rõ ràng, tránh từ mơ hồ) rồi gọi lại tao_anh. "
+                    "goi_y": "Viết lại prompt khác (đổi từ, thêm bối cảnh rõ ràng, tránh từ mơ hồ) rồi gọi lại create_image. "
                               "Thử lại tối đa 2 lần; vẫn bị từ chối thì báo người dùng đổi cách mô tả."}
         return {"error": f"Không tạo được ảnh: {exc}"}
     folder = hut_media_dir(ctx.huts_dir, ctx.chat_id)
@@ -92,7 +92,7 @@ async def _create(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
 
 TOOLS = [
     Tool(
-        name="tao_anh",
+        name="create_image",
         description=(
             "Tạo một ảnh mới từ lời mô tả và gửi vào cuộc trò chuyện. Dùng khi người dùng nhờ vẽ, tạo, thiết kế một hình ảnh. "
             "Không dùng để sửa ảnh người dùng gửi. Mỗi lần gọi tạo đúng một ảnh; có hạn mức mỗi ngày."

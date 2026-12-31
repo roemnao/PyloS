@@ -131,7 +131,7 @@ class Settings:
     media_followup_turns: int = 3  # hỏi tiếp về tệp trong N lượt gần nhất của người dùng ...
     media_followup_minutes: int = 30  # ... và chưa quá N phút
     user_media_per_hour: int = 20
-    # Công cụ web: doc_trang_web (đọc link) và tim_web (tìm Google qua Gemini)
+    # Công cụ web: read_web_page (đọc link) và web_search (tìm Google qua Gemini)
     web_tools: bool = True
     web_search: bool = True
     web_max_chars: int = 8000
@@ -174,12 +174,12 @@ class Settings:
     # Cloudflare Workers AI (tạo ảnh): key nào dùng được model nào ghi ở lobby/office/model_calls/model_keys.md
     cloudflare_account_id: str = ""
     cloudflare_api_token: str = ""
-    # Bot tạo ảnh (tool tao_anh): model theo nhiệm vụ image trong SOUL.md; hạn mức riêng, không tính vào DAILY_TOKEN_BUDGET
+    # Bot tạo ảnh (tool create_image): model theo nhiệm vụ image trong SOUL.md; hạn mức riêng, không tính vào DAILY_TOKEN_BUDGET
     image_gen: bool = True
     image_steps: int = 4
     image_per_day: int = 50
     user_images_per_hour: int = 5
-    # Tài liệu .docx / .md (tool tao_tai_lieu, sua_tai_lieu, doc_tai_lieu): file nằm ở huts/<chat>/docs/
+    # Tài liệu .docx / .md (tool create_document, edit_document, read_document): file nằm ở huts/<chat>/docs/
     doc_tools: bool = True
     docs_per_day: int = 100
     user_docs_per_hour: int = 10

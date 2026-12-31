@@ -1,6 +1,6 @@
 """Tool tài liệu: bot đọc, tạo, sửa tệp .docx / .md / .txt trong huts/<chat>/docs/ của chính chat đó.
 
-ds_tai_lieu và doc_tai_lieu chỉ đọc (không tính hạn mức); tao_tai_lieu và sua_tai_lieu có hạn mức riêng (DocLimit) và
+list_documents và read_document chỉ đọc (không tính hạn mức); create_document và edit_document có hạn mức riêng (DocLimit) và
 xếp tệp vào ToolContext.outbox để Bot gửi vào chat sau khi model trả lời. Tool ẩn khi DOC_TOOLS tắt."""
 
 from __future__ import annotations
@@ -76,18 +76,18 @@ def _guard(fn):
 
 def _list(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     docs = files.list_docs(_folder(ctx))
-    return {"tai_lieu": [{"ten": d.name, "kich_thuoc_byte": d.size,
+    return {"tai_lieu": [{"name": d.name, "kich_thuoc_byte": d.size,
                           "sua_luc": time.strftime("%Y-%m-%d %H:%M", time.localtime(d.modified))} for d in docs]}
 
 
 def _read(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
-    path = files.existing(_folder(ctx), str(args.get("ten") or ""))
-    return reader.read_slice(path, int(args.get("tu_vi_tri") or 0), READ_CHARS)
+    path = files.existing(_folder(ctx), str(args.get("name") or ""))
+    return reader.read_slice(path, int(args.get("offset") or 0), READ_CHARS)
 
 
 def _check(ctx: ToolContext, content: str, folder) -> None:
     if len(content) > MAX_CONTENT:
-        raise DocError(f"Nội dung quá dài (tối đa {MAX_CONTENT} ký tự một lần). Chia nhỏ rồi dùng sua_tai_lieu thao_tac=them_cuoi.")
+        raise DocError(f"Nội dung quá dài (tối đa {MAX_CONTENT} ký tự một lần). Chia nhỏ rồi dùng edit_document action=them_cuoi.")
     refused = CONFIG.limit.check(ctx.user_id)
     if refused:
         raise DocError(refused)
@@ -102,53 +102,53 @@ def _queue(ctx: ToolContext, path, caption: str) -> None:
 
 def _create(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     folder = _folder(ctx)
-    content = str(args.get("noi_dung") or "")
+    content = str(args.get("content") or "")
     if not content.strip():
         raise DocError("Thiếu nội dung.")
-    ext = ".md" if str(args.get("dinh_dang") or "docx").lower() in ("md", "markdown") else ".docx"
-    name = str(args.get("ten") or "tai-lieu")
+    ext = ".md" if str(args.get("format") or "docx").lower() in ("md", "markdown") else ".docx"
+    name = str(args.get("name") or "tai-lieu")
     if not name.lower().endswith(files.ALLOWED):
         name += ext
     _check(ctx, content, folder)
     folder.mkdir(parents=True, exist_ok=True)
-    path = files.unique_path(folder, name)  # không ghi đè tệp có sẵn; muốn sửa thì dùng sua_tai_lieu
+    path = files.unique_path(folder, name)  # không ghi đè tệp có sẵn; muốn sửa thì dùng edit_document
     if path.suffix == ".docx":
         writer.markdown_to_docx(content, path)
     else:
         path.write_text(content, encoding="utf-8")
-    _queue(ctx, path, str(args.get("chu_thich") or ""))
-    return {"ok": True, "ten": path.name,
+    _queue(ctx, path, str(args.get("caption") or ""))
+    return {"ok": True, "name": path.name,
             "ghi_chu": "Tệp đã tạo và sẽ được gửi kèm câu trả lời. Chỉ cần báo ngắn gọn đã làm gì, đừng chép lại toàn bộ nội dung."}
 
 
 def _edit(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     folder = _folder(ctx)
-    path = files.existing(folder, str(args.get("ten") or ""))
-    action = str(args.get("thao_tac") or "")
-    content = str(args.get("noi_dung") or "")
-    result: dict[str, Any] = {"ok": True, "ten": path.name}
-    if action == "hoan_tac":
+    path = files.existing(folder, str(args.get("name") or ""))
+    action = str(args.get("action") or "")
+    content = str(args.get("content") or "")
+    result: dict[str, Any] = {"ok": True, "name": path.name}
+    if action == "undo":
         editor.restore(path)
         result["ghi_chu"] = "Đã khôi phục bản trước đó."
-    elif action == "thay_the":
-        find = str(args.get("tim") or "")
+    elif action == "replace":
+        find = str(args.get("find") or "")
         if not find:
-            raise DocError("Thiếu 'tim' (chuỗi cần thay).")
-        _check(ctx, str(args.get("thay") or ""), folder)
-        count = editor.replace_text(path, find, str(args.get("thay") or ""))
+            raise DocError("Thiếu 'find' (chuỗi cần thay).")
+        _check(ctx, str(args.get("replace") or ""), folder)
+        count = editor.replace_text(path, find, str(args.get("replace") or ""))
         if not count:
-            return {"error": f"Không thấy '{find}' trong {path.name}. Gọi doc_tai_lieu để xem đúng chữ rồi thử lại."}
+            return {"error": f"Không thấy '{find}' trong {path.name}. Gọi read_document để xem đúng chữ rồi thử lại."}
         result["so_cho_da_thay"] = count
-    elif action in ("them_cuoi", "ghi_de"):
+    elif action in ("append", "overwrite"):
         if not content.strip():
-            raise DocError("Thiếu 'noi_dung'.")
+            raise DocError("Thiếu 'content'.")
         _check(ctx, content, folder)
-        (editor.append_markdown if action == "them_cuoi" else editor.overwrite_markdown)(path, content)
+        (editor.append_markdown if action == "append" else editor.overwrite_markdown)(path, content)
     else:
-        raise DocError("thao_tac phải là thay_the, them_cuoi, ghi_de hoặc hoan_tac.")
-    if action != "hoan_tac":
+        raise DocError("action phải là thay_the, them_cuoi, ghi_de hoặc hoan_tac.")
+    if action != "undo":
         CONFIG.limit.record(ctx.user_id)
-    if args.get("gui_lai", True):
+    if args.get("send", True):
         ctx.outbox.append(OutgoingFile(path, ""))
         result["ghi_chu"] = result.get("ghi_chu", "") + " Tệp đã sửa sẽ được gửi kèm câu trả lời. Báo ngắn gọn đã sửa gì."
     return result
@@ -156,67 +156,67 @@ def _edit(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
 
 TOOLS = [
     Tool(
-        name="ds_tai_lieu",
+        name="list_documents",
         description="Liệt kê các tệp tài liệu (.docx, .md, .txt) của cuộc trò chuyện này: tệp người dùng đã gửi và tệp bot đã tạo.",
         handler=_guard(_list),
         enabled=ready,
     ),
     Tool(
-        name="doc_tai_lieu",
+        name="read_document",
         description=(
             "Đọc nội dung một tệp tài liệu (.docx, .md, .txt) và trả về dạng markdown. Dùng khi người dùng gửi tệp hoặc nhờ xem / tóm tắt / sửa tệp. "
-            "Tệp dài thì kết quả có 'doc_tiep_tu_vi_tri': gọi lại với tu_vi_tri đó để đọc tiếp."
+            "Tệp dài thì kết quả có 'next_offset': gọi lại với offset đó để đọc tiếp."
         ),
         handler=_guard(_read),
         parameters={
             "type": "object",
             "properties": {
-                "ten": {"type": "string", "description": "Tên tệp (xem ds_tai_lieu)."},
-                "tu_vi_tri": {"type": "integer", "description": "Vị trí ký tự bắt đầu đọc (mặc định 0)."},
+                "name": {"type": "string", "description": "Tên tệp (xem list_documents)."},
+                "offset": {"type": "integer", "description": "Vị trí ký tự bắt đầu đọc (mặc định 0)."},
             },
-            "required": ["ten"],
+            "required": ["name"],
         },
         enabled=ready,
     ),
     Tool(
-        name="tao_tai_lieu",
+        name="create_document",
         description=(
             "Tạo tệp tài liệu mới từ nội dung markdown rồi gửi vào chat. Dùng khi người dùng nhờ soạn / viết ra một tệp Word (.docx) hoặc Markdown (.md). "
             "Markdown hỗ trợ: # tiêu đề, **đậm**, *nghiêng*, danh sách - và 1., bảng |a|b|, > trích dẫn, ``` khối mã. Có hạn mức mỗi ngày. "
-            "Không ghi đè tệp có sẵn (trùng tên thì tự thêm -2); muốn sửa tệp có sẵn thì dùng sua_tai_lieu."
+            "Không ghi đè tệp có sẵn (trùng tên thì tự thêm -2); muốn sửa tệp có sẵn thì dùng edit_document."
         ),
         handler=_guard(_create),
         parameters={
             "type": "object",
             "properties": {
-                "ten": {"type": "string", "description": "Tên tệp, ví dụ bao-cao-thang-11 (đuôi tự thêm theo dinh_dang)."},
-                "dinh_dang": {"type": "string", "enum": ["docx", "md"], "description": "docx (Word, mặc định) hoặc md (Markdown)."},
-                "noi_dung": {"type": "string", "description": "Toàn bộ nội dung bằng markdown."},
-                "chu_thich": {"type": "string", "description": "Chú thích ngắn gửi kèm tệp (không bắt buộc)."},
+                "name": {"type": "string", "description": "Tên tệp, ví dụ bao-cao-thang-11 (đuôi tự thêm theo format)."},
+                "format": {"type": "string", "enum": ["docx", "md"], "description": "docx (Word, mặc định) hoặc md (Markdown)."},
+                "content": {"type": "string", "description": "Toàn bộ nội dung bằng markdown."},
+                "caption": {"type": "string", "description": "Chú thích ngắn gửi kèm tệp (không bắt buộc)."},
             },
-            "required": ["ten", "noi_dung"],
+            "required": ["name", "content"],
         },
         enabled=ready,
     ),
     Tool(
-        name="sua_tai_lieu",
+        name="edit_document",
         description=(
-            "Sửa một tệp tài liệu có sẵn rồi gửi lại tệp đã sửa. thao_tac: 'thay_the' (đổi chữ 'tim' thành 'thay', giữ nguyên định dạng), "
-            "'them_cuoi' (nối thêm noi_dung markdown vào cuối), 'ghi_de' (viết lại toàn bộ bằng noi_dung markdown), "
-            "'hoan_tac' (trả về bản trước lần sửa gần nhất). Nên gọi doc_tai_lieu trước để biết đúng chữ trong tệp. Có hạn mức mỗi ngày."
+            "Sửa một tệp tài liệu có sẵn rồi gửi lại tệp đã sửa. action: 'replace' (đổi chữ 'find' thành 'replace', giữ nguyên định dạng), "
+            "'append' (nối thêm content markdown vào cuối), 'overwrite' (viết lại toàn bộ bằng content markdown), "
+            "'undo' (trả về bản trước lần sửa gần nhất). Nên gọi read_document trước để biết đúng chữ trong tệp. Có hạn mức mỗi ngày."
         ),
         handler=_guard(_edit),
         parameters={
             "type": "object",
             "properties": {
-                "ten": {"type": "string", "description": "Tên tệp (xem ds_tai_lieu)."},
-                "thao_tac": {"type": "string", "enum": ["thay_the", "them_cuoi", "ghi_de", "hoan_tac"]},
-                "tim": {"type": "string", "description": "Chuỗi cần tìm (thay_the)."},
-                "thay": {"type": "string", "description": "Chuỗi thay vào (thay_the; rỗng = xoá)."},
-                "noi_dung": {"type": "string", "description": "Nội dung markdown (them_cuoi, ghi_de)."},
-                "gui_lai": {"type": "boolean", "description": "Gửi tệp đã sửa vào chat (mặc định true)."},
+                "name": {"type": "string", "description": "Tên tệp (xem list_documents)."},
+                "action": {"type": "string", "enum": ["replace", "append", "overwrite", "undo"]},
+                "find": {"type": "string", "description": "Chuỗi cần tìm (thay_the)."},
+                "replace": {"type": "string", "description": "Chuỗi thay vào (thay_the; rỗng = xoá)."},
+                "content": {"type": "string", "description": "Nội dung markdown (them_cuoi, ghi_de)."},
+                "send": {"type": "boolean", "description": "Gửi tệp đã sửa vào chat (mặc định true)."},
             },
-            "required": ["ten", "thao_tac"],
+            "required": ["name", "action"],
         },
         enabled=ready,
     ),

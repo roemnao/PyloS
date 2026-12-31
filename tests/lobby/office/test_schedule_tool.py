@@ -53,7 +53,7 @@ def test_tools_only_registered_with_key(monkeypatch, tmp_path):
     assert schedule_web._tools() == []
     monkeypatch.setenv("SCHEDULE_API_KEY", "k")
     tools = {t.name: t for t in schedule_web._tools()}
-    assert set(tools) == {"them_lich_hen", "them_viec", "xem_lich", "danh_sach_viec", "xong_viec"}
+    assert set(tools) == {"add_appointment", "add_task", "view_agenda", "list_tasks", "complete_task"}
     assert all(t.owner_only for t in tools.values())
     monkeypatch.setenv("SCHEDULE_OWNER_ONLY", "false")
     assert not any(t.owner_only for t in schedule_web._tools())

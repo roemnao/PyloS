@@ -62,7 +62,7 @@ SCENE_TEXT = (
 # Lời dặn chỉ gửi ở lượt này khi tin có vẻ đang giải thích một từ: model hay quên tự ghi nếu không được nhắc.
 TEACHING_NOTE = (
     "[Ghi chú của hệ thống: tin này có thể đang giải thích một từ hay tên riêng của nhóm. Nếu đúng vậy, gọi "
-    "ghi_khai_niem NGAY trong lượt này rồi mới trả lời, không đợi ai nhờ. Nếu không phải thì bỏ qua ghi chú này.]"
+    "save_term NGAY trong lượt này rồi mới trả lời, không đợi ai nhờ. Nếu không phải thì bỏ qua ghi chú này.]"
 )
 _TEACHING = re.compile(
     r"nghĩa là|có nghĩa|tức là|gọi là|viết tắt|định nghĩa|giải thích|(?:để|đê) (?:t|tao|tui|tớ|mình) (?:kể|nói)"
@@ -564,7 +564,7 @@ class Bot:
     GROUNDING_COOLDOWN = 3600  # Gemini báo hết hạn mức Google Search (429): nghỉ 1 giờ rồi mới thử lại
 
     def _web_search(self, brain: Any = None, tavily_key: str = "", spend: Any = None) -> Any:
-        """Hàm tìm web cho tool tim_web (ToolContext.web_search); None nếu không có nguồn tìm nào hoặc đang tắt.
+        """Hàm tìm web cho tool web_search (ToolContext.web_search); None nếu không có nguồn tìm nào hoặc đang tắt.
 
         Nguồn (WEB_SEARCH_PROVIDER): gemini = Google Search của Gemini; tavily = Tavily (TAVILY_API_KEY);
         brave = Brave Search API (BRAVE_API_KEY); auto = Gemini trước, Gemini lỗi hoặc hết hạn mức (429) thì lần lượt
@@ -762,7 +762,7 @@ class Bot:
         self.history.append(msg.chat_id, "user", prompt, uid=msg.from_id, name=msg.from_name, media=media_ids)
         records = self.history.recent(msg.chat_id, self.settings.history_turns)
         turns = self._turns(msg.chat_id, records)
-        if "ghi_khai_niem" in self.tool_names and self.settings.long_term_memory:
+        if "save_term" in self.tool_names and self.settings.long_term_memory:
             last_reply = next((str(r.get("text", "")) for r in reversed(records[:-1]) if r.get("role") == "model"), "")
             if looks_like_teaching(prompt, last_reply):
                 note = f"{note}\n\n{TEACHING_NOTE}".strip()
@@ -873,7 +873,7 @@ class Bot:
     IMAGE_FAILED = "Mình đã tạo ảnh nhưng gửi vào chat bị lỗi, bạn nhờ lại sau nhé."
 
     async def _send_images(self, chat_id: str, images: list[OutgoingImage]) -> int:
-        """Gửi các ảnh tool tao_anh vừa tạo, trước phần chữ của câu trả lời. Trả về số ảnh đã gửi được.
+        """Gửi các ảnh tool create_image vừa tạo, trước phần chữ của câu trả lời. Trả về số ảnh đã gửi được.
 
         Thử lại như tin chữ; gửi lỗi hẳn thì lưu vào failed.txt và báo người dùng một câu (không gửi tiếp ảnh sau)."""
         sent = 0
@@ -972,7 +972,7 @@ class Bot:
 
 
 RETRY_NUDGE = ("[Hệ thống] Bạn vừa viết \"(đã gửi ...)\" nhưng chưa gọi tool nào nên chưa có tệp hay ảnh nào được gửi. "
-               "Dòng đó do hệ thống tự thêm, bạn đừng tự viết. Hãy gọi đúng tool (tao_tai_lieu, sua_tai_lieu hoặc tao_anh) "
+               "Dòng đó do hệ thống tự thêm, bạn đừng tự viết. Hãy gọi đúng tool (create_document, edit_document hoặc create_image) "
                "rồi trả lời ngắn gọn.")
 FILE_NOT_MADE ="Mình chưa tạo được tệp lần này, bạn nhờ lại giúp mình nhé."
 FAKE_NOTE = re.compile(r"^[ \t]*\((?:đã gửi tệp:[^)\n]*|đã gửi \d+ ảnh)\)[ \t]*$", re.IGNORECASE | re.MULTILINE)
