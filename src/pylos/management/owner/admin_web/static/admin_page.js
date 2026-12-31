@@ -1041,12 +1041,30 @@ function renderPlayground(main) {
 const LEVELS = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"];
 const LOG_LINE = /^\d{4}-\d{2}-\d{2} [\d:,]+ (DEBUG|INFO|WARNING|ERROR|CRITICAL) /;
 
+// Loại log, xét theo tên logger và đầu nội dung; dòng khớp mục đầu tiên. "system" là phần còn lại.
+const LOG_KINDS = [
+  ["tool", "Công cụ", / [\w.]+: Tool /],
+  ["model", "Model AI", / [\w.]*(model_calls|gemini_agent)[\w.]*: /],
+  ["zalo", "Zalo", / ([\w.]*zalo[\w.]*|websocket): /],
+  ["schedule", "Lịch việc", / [\w.]*scheduler[\w.]*: /],
+  ["agent", "Agent & trò chuyện", / pylos\.(residential|gate\.fence|lobby\.office\.(growth|self_review))[\w.]*: /],
+  ["system", "Hệ thống", null],
+];
+
+function logKind(text) {
+  const head = text.split("\n", 1)[0];
+  const found = LOG_KINDS.find(([, , pattern]) => pattern && pattern.test(head));
+  return found ? found[0] : "system";
+}
+
 function renderLogs(main) {
   const box = h("div", { class: "log", role: "log", "aria-live": "off" });
   const source = h("select", { "aria-label": "Nguồn log" }, h("option", { value: "bot", text: "Bot" }), h("option", { value: "admin", text: "Giao diện" }));
   const level = h("select", { "aria-label": "Mức log" },
     h("option", { value: "", text: "Mọi mức" }), h("option", { value: "INFO", text: "INFO trở lên", selected: true }),
     h("option", { value: "WARNING", text: "Cảnh báo trở lên" }), h("option", { value: "ERROR", text: "Chỉ lỗi" }));
+  const kind = h("select", { "aria-label": "Loại log" },
+    h("option", { value: "", text: "Mọi loại" }), ...LOG_KINDS.map(([value, text]) => h("option", { value, text })));
   const live = h("input", { type: "checkbox", checked: true });
   let controller = null;
 
@@ -1075,6 +1093,7 @@ function renderLogs(main) {
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = "";
       let lastLevel = "INFO";
+      let lastHead = "";
       for (;;) {
         const { value, done } = await reader.read();
         if (done) break;
@@ -1084,8 +1103,9 @@ function renderLogs(main) {
         for (const line of lines) {
           if (!line) continue;
           const m = LOG_LINE.exec(line);
-          if (m) lastLevel = m[1];
-          addEntry(lastLevel, line);
+          if (m) { lastLevel = m[1]; lastHead = line; }
+          // Dòng tiếp theo (traceback) đi cùng loại với dòng đầu của nó.
+          if (!kind.value || logKind(lastHead || line) === kind.value) addEntry(lastLevel, line);
         }
       }
     } catch (err) {
@@ -1095,21 +1115,22 @@ function renderLogs(main) {
 
   async function load() {
     stopLive();
-    const data = await api(`/api/logs?source=${source.value}&n=300&level=${level.value}`);
-    box.replaceChildren(...(data.entries.length ? data.entries.map((e) => h("div", { class: e.level, text: e.text }))
+    const data = await api(`/api/logs?source=${source.value}&n=${kind.value ? 2000 : 300}&level=${level.value}`);
+    const entries = data.entries.filter((e) => !kind.value || logKind(e.text) === kind.value).slice(-300);
+    box.replaceChildren(...(entries.length ? entries.map((e) => h("div", { class: e.level, text: e.text }))
       : [h("div", { class: "muted", text: "(chưa có log)" })]));
     box.scrollTop = box.scrollHeight;
     startLive();
   }
 
-  for (const el of [source, level]) el.addEventListener("change", () => load().catch(reportError));
+  for (const el of [source, level, kind]) el.addEventListener("change", () => load().catch(reportError));
   live.addEventListener("change", () => (live.checked ? startLive() : stopLive()));
   state.cleanup.push(stopLive);
 
   fill(main, 
     h("h1", { text: "Log" }),
     h("div", { class: "row", style: "margin-bottom:.75rem" },
-      h("div", { style: "width:150px" }, source), h("div", { style: "width:190px" }, level),
+      h("div", { style: "width:150px" }, source), h("div", { style: "width:190px" }, level), h("div", { style: "width:190px" }, kind),
       h("label", { class: "switch" }, live, h("span", { text: "Theo dõi trực tiếp" })),
       h("button", { class: "btn", type: "button", text: "Tải lại", onclick: () => load().catch(reportError) })),
     box);
