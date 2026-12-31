@@ -462,7 +462,7 @@ class ChatRoom:
                 reply = await self.brains.of(agent.id).reply(self._system(agent, note), [turn], self._context(agent),
                                                              tools=self._tools_for(agent, own=self.life.tools(agent)), **self._overrides(agent))
         except Exception as exc:  # noqa: BLE001 - model lỗi: bỏ lượt này, chỉ agent này nghỉ một lúc
-            log.warning("Agent %s không nói được: %s: %s", agent.id, type(exc).__name__, str(exc)[:200])
+            log.warning("Agent %s không nói được: %s: %s", agent.id, type(exc).__name__, str(exc))
             self.brains.rest(agent.id)
             return False
         finally:
@@ -563,7 +563,7 @@ class ChatRoom:
         except asyncio.TimeoutError:
             answer = {"error": f"{agent.name} chưa làm xong sau {ASK_TIMEOUT} giây. Hãy tự làm phần này."}
         except Exception as exc:  # noqa: BLE001 - báo cho agent đang gọi, không làm hỏng câu trả lời của nó
-            log.warning("Việc giao cho %s lỗi: %s: %s", agent.id, type(exc).__name__, str(exc)[:200])
+            log.warning("Việc giao cho %s lỗi: %s: %s", agent.id, type(exc).__name__, str(exc))
             answer = {"error": f"{agent.name} đang gặp lỗi, chưa giúp được. Hãy tự làm phần này."}
         if "error" in answer:
             self.store.append(agent.id, agent.name, f"(không làm được: {answer['error']})", kind=TASK, task=task)

@@ -170,11 +170,11 @@ class CentralClock:
                 result = await self._run(agent, job)
             ok = finished = True
             row.pop("tries", None)
-            log.info("Agent %s xong việc \"%s\": %s", agent.id, job.title, str(result)[:120])
+            log.info("Agent %s xong việc \"%s\": %s", agent.id, job.title, result)
         except Exception as exc:  # noqa: BLE001 - lỗi của việc này chỉ ghi vào chính nó
             finished = True
             result = f"quá {JOB_TIMEOUT // 60} phút chưa xong nên bị cắt" if limit.expired() else f"lỗi {type(exc).__name__}"
-            log.warning("Agent %s, việc \"%s\" lỗi: %s: %s", agent.id, job.title, type(exc).__name__, str(exc)[:200])
+            log.warning("Agent %s, việc \"%s\" lỗi: %s: %s", agent.id, job.title, type(exc).__name__, str(exc))
             tries = int(row.get("tries") or 0)
             if before and job.enabled and job.kind in RETRY_KINDS and tries < RETRIES:
                 row.update(last=before, tries=tries + 1, retry_at=self.clock() + RETRY_MS)

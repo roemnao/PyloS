@@ -358,7 +358,7 @@ class GeminiAgent:
                     if final:
                         raise
                     log.warning("Model %s lỗi (%s: %s), chuyển sang model dự phòng %s", name, type(exc).__name__,
-                                str(exc)[:120], models[index + 1])
+                                str(exc), models[index + 1])
                     break
         raise AssertionError("unreachable")
 

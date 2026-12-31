@@ -433,7 +433,7 @@ class MessageFilter:
                     model=self.settings.filter_model or None)
         except Exception as exc:  # noqa: BLE001 - không phân loại được thì dùng model chung
             log.warning("Không phân loại được loại việc ở chat %s, dùng model chung: %s: %s",
-                        msg.chat_id, type(exc).__name__, str(exc)[:150])
+                        msg.chat_id, type(exc).__name__, str(exc))
             return "", (), 0
         return self._profile_of(data), self._memory_of(data, catalog), tokens
 

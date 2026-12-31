@@ -133,7 +133,7 @@ class RoomCoordinator:
                 data, tokens = await self._agent.classify(self._instructions() or COORDINATOR_SYSTEM, text,
                                                           model=self._settings().filter_model or None)
         except Exception as exc:  # noqa: BLE001 - AI lỗi: bên gọi chọn phương án rẻ
-            log.warning("Điều phối viên lỗi: %s: %s", type(exc).__name__, str(exc)[:200])
+            log.warning("Điều phối viên lỗi: %s: %s", type(exc).__name__, str(exc))
             return Plan(NONE, reason=f"AI điều phối lỗi: {type(exc).__name__}", stage="error")
         known = {n: a.id for a in candidates for n in _call_names(a)}
         chosen = data.get("who")
