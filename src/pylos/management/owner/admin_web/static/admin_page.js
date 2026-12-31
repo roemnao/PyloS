@@ -11,6 +11,7 @@ const PAGES = [
   ["groups", "Nhóm"],
   ["agents", "Agent"],
   ["room", "Nhóm agent"],
+  ["projects", "Dự án"],
   ["history", "Hội thoại"],
   ["trace", "Phiên Gemini"],
   ["workspace", "Chỉ dẫn"],
@@ -1308,6 +1309,7 @@ const RENDERERS = {
   groups: renderGroups,
   agents: renderAgents,  // agents_page.js
   room: renderRoom,
+  projects: renderProjects,  // projects_page.js
   history: renderHistory,
   trace: renderTrace,
   workspace: (main) => renderWorkspace(main, "SYSTEM"),

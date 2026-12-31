@@ -100,7 +100,7 @@ def gui_running(settings: Settings) -> bool:
     return False
 
 
-def run_hidden(cmd: list[str], timeout: float = 20, cwd: Path | None = None) -> subprocess.CompletedProcess:
+def run_hidden(cmd: list[str], timeout: float = 20, cwd: Path | None = None, env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
     """Chạy một lệnh hệ thống mà không bật cửa sổ cmd.
 
     ZaloBot.exe là ứng dụng cửa sổ (không có console), nên mỗi lần gọi schtasks/taskkill kiểu thường
@@ -113,7 +113,7 @@ def run_hidden(cmd: list[str], timeout: float = 20, cwd: Path | None = None) -> 
         startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         startup.wShowWindow = subprocess.SW_HIDE
         kwargs["startupinfo"] = startup
-    return subprocess.run(cmd, capture_output=True, stdin=subprocess.DEVNULL, timeout=timeout, cwd=cwd, **kwargs)
+    return subprocess.run(cmd, capture_output=True, stdin=subprocess.DEVNULL, timeout=timeout, cwd=cwd, env=env, **kwargs)
 
 
 def _kill(pid: int) -> None:

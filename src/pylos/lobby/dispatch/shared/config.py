@@ -10,7 +10,7 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
-from pylos.lobby.dispatch.shared.userdata_paths import AGENT_KEYS_REL, APP_HOME, APP_NAME, DATA_REL, ENV_FILE, ENV_REL, FILTER_WORKSPACE_REL, HUTS_REL, LOGS_REL, RESIDENTS_REL, SESSION_REL, SYSTEM_FILE_REL, SYSTEM_REL, WORKSPACE_REL, app_home, is_frozen
+from pylos.lobby.dispatch.shared.userdata_paths import AGENT_KEYS_REL, APP_HOME, APP_NAME, DATA_REL, ENV_FILE, ENV_REL, FILTER_WORKSPACE_REL, HUTS_REL, PROJECTS_REL, LOGS_REL, RESIDENTS_REL, SESSION_REL, SYSTEM_FILE_REL, SYSTEM_REL, WORKSPACE_REL, app_home, is_frozen
 
 # Giữ tên PROJECT_ROOT cho code cũ; khi chạy từ exe nó là thư mục chứa exe.
 PROJECT_ROOT = APP_HOME
@@ -140,6 +140,7 @@ class Settings:
     # Nguồn tìm web: auto (Gemini Google Search, lỗi/hết hạn mức thì Tavily rồi Brave nếu có khoá) | gemini | tavily | brave
     web_search_provider: str = "auto"
     tavily_api_key: str = ""
+    github_projects_token: str = ""  # khoá GitHub cho dự án của các agent (đẩy nhánh, mở pull request)
     brave_api_key: str = ""
     # URL hoặc email liên hệ gửi kèm User-Agent khi đọc trang (Wikipedia chặn bot không có thông tin liên hệ)
     web_contact: str = ""
@@ -155,6 +156,7 @@ class Settings:
     system_dir: Path = Path(SYSTEM_REL)
     # Túp lều: mỗi người / nhóm Zalo một thư mục (memorydata_<dd-mm-yyyy>.txt, lost_memory/, session_history.txt)
     huts_dir: Path = Path(HUTS_REL)
+    projects_dir: Path = Path(PROJECTS_REL)  # dự án các agent làm chung
     # Quy tắc chung của bot (SYSTEM.md) nằm ở hàng rào, không trong căn hộ: bot không tự sửa được
     system_file: Path = Path(SYSTEM_FILE_REL)
     # Ai bật/tắt bot: "process" (giao diện tự bật tiến trình nền) hoặc "systemd" (VPS: service pylos-bot)
@@ -250,6 +252,7 @@ class Settings:
             log_dir=path("LOG_DIR", LOGS_REL),
             system_dir=path("SYSTEM_DIR", SYSTEM_REL),
             huts_dir=path("HUTS_DIR", HUTS_REL),
+            projects_dir=path("PROJECTS_DIR", PROJECTS_REL),
             system_file=path("SYSTEM_FILE", SYSTEM_FILE_REL),
             log_level=env.get("LOG_LEVEL", "").strip().upper() or "INFO",
             history_turns=_int(env, "HISTORY_TURNS", 20, minimum=1),
@@ -299,6 +302,7 @@ class Settings:
             web_search_per_day=_int(env, "WEB_SEARCH_PER_DAY", 100),
             web_search_provider=web_search_provider,
             tavily_api_key=env.get("TAVILY_API_KEY", "").strip(),
+            github_projects_token=env.get("GITHUB_PROJECTS_TOKEN", "").strip(),
             brave_api_key=env.get("BRAVE_API_KEY", "").strip(),
             web_contact=env.get("WEB_CONTACT", "").strip(),
             schedule_api_key=env.get("SCHEDULE_API_KEY", "").strip(),
@@ -355,6 +359,6 @@ class Settings:
         return [
             s for s in (self.zalo_bot_token, self.gemini_api_key, self.webhook_secret, self.admin_token, self.zalo_imei,
                         self.schedule_api_key, self.remote_admin_token, self.admin_google_client_secret,
-                        self.cloudflare_api_token, self.tavily_api_key, self.brave_api_key)
+                        self.cloudflare_api_token, self.tavily_api_key, self.brave_api_key, self.github_projects_token)
             if s
         ]

@@ -58,7 +58,7 @@ Receives data from Zalo and outer-city bots; sends data out.
 | Building | Vietnamese | Holds |
 |---|---|---|
 | `main_gate` | Cổng chính | `zalo` (personal account, which can also send images, Bot Platform, which cannot yet, QR login, polling, webhook, `reply_formatting`: cut a long or multi-line reply into several messages), `media` (downloads the photos, videos and voice notes users send into their hut), `external_apps`, `external_bots`, `sessions`, `logs` |
-| `fence` | Hàng rào | `token_limit` (also the daily and hourly image limit), `speech_limit`, `web_limit` (which links the bot may open), `ethics` — the rules **and** the code that enforces them |
+| `fence` | Hàng rào | `projects/` (projects the agents build together, one git repository each; data, ignored by git; code in `lobby/office/projects`), `token_limit` (also the daily and hourly image limit), `speech_limit`, `web_limit` (which links the bot may open), `ethics` — the rules **and** the code that enforces them |
 | `side_gate` | Cổng phụ | `vps`, `mcp`, `owner_commands`, `shell`, `emergency`, `desktop` — technical entry: receives commands from the owner, the VPS and MCP |
 | `guest_house` | Toà khách | one **hut** per person (Zalo uid) or per Zalo group |
 
