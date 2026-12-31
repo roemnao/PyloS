@@ -27,10 +27,10 @@ _COMMIT = re.compile(r"\bcommit\s+([0-9a-f]{7,40})\b", re.I)
 def signs(settings: Settings, message: dict[str, Any], earlier: list[dict[str, Any]] | None = None) -> list[str]:
     """Dấu hiệu giả mà máy tự kiểm được, không cần hỏi AI. Rỗng không có nghĩa là tin đúng."""
     text, tools, found = str(message.get("text") or ""), message.get("tools") or [], []
-    if claim_check.claims_it_ran(text):
-        found.append("nói đã chạy / đã test code, trong khi không agent nào chạy được code")
     # Nhắc lại việc đã làm thật ở tin trước của chính người đó thì không phải bịa.
     shown = [t for m in earlier or [] if m.get("from") == message.get("from") and m.get("t", 0) < message.get("t", 0) for t in m.get("tools") or []]
+    if claim_check.claims_it_ran(text) and claim_check.RUN_TOOL not in (*tools, *shown):
+        found.append("nói đã chạy / đã test code mà không có lần chạy thử nào")
     if claim_check.claims_work(text) and not claim_check.proven([*tools, *shown]):
         found.append("kể việc đã làm nhưng hệ thống không ghi nhận công cụ nào chạy")
     project = Projects(settings).active()

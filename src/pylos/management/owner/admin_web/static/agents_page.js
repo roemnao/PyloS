@@ -220,6 +220,52 @@ function secondsLeft(due) {
   return s <= 0 ? "ngay bây giờ" : s < 90 ? `sau ${s} giây` : `sau ${Math.round(s / 60)} phút`;
 }
 
+// Màu mặc định theo thứ tự agent; chủ đổi được ở mục "Màu và ảnh đại diện".
+const ROOM_COLORS = ["#4dabf7", "#f783ac", "#69db7c", "#b197fc", "#ffa94d", "#63e6be", "#ff8787", "#74c0fc"];
+const OWNER_COLOR = "#ffd60a";
+const roomImages = new Map();  // tên file -> Promise<data URL>: ảnh không đổi nên chỉ tải một lần
+
+function textOn(color) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  return r * 0.299 + g * 0.587 + b * 0.114 > 140 ? "#0a0a0a" : "#ffffff";
+}
+
+function avatarNode(name, look) {
+  const node = h("span", { class: "avatar", "aria-hidden": "true" });
+  node.style.background = look.color;
+  node.style.color = textOn(look.color);
+  if (look.avatar) node.append(h("img", { src: look.avatar, alt: "" }));
+  else node.textContent = (name || "?").trim().charAt(0).toUpperCase();
+  return node;
+}
+
+// Thu nhỏ ngay trên máy trước khi gửi: đỡ tốn mạng, token, và lọt giới hạn 1 MB của máy chủ web.
+async function shrinkImage(file, side, square = false) {
+  const picture = await createImageBitmap(file).catch(() => { throw new Error("Không đọc được ảnh này"); });
+  const crop = square ? Math.min(picture.width, picture.height) : 0;
+  const [sw, sh] = square ? [crop, crop] : [picture.width, picture.height];
+  let scale = Math.min(1, side / Math.max(sw, sh));
+  for (let quality = 0.85; ; quality -= 0.15) {
+    const canvas = h("canvas");
+    canvas.width = Math.max(1, Math.round(sw * scale));
+    canvas.height = Math.max(1, Math.round(sh * scale));
+    const pen = canvas.getContext("2d");
+    pen.fillStyle = "#ffffff";  // JPEG không có nền trong suốt
+    pen.fillRect(0, 0, canvas.width, canvas.height);
+    pen.drawImage(picture, (picture.width - sw) / 2, (picture.height - sh) / 2, sw, sh, 0, 0, canvas.width, canvas.height);
+    const url = canvas.toDataURL("image/jpeg", quality);
+    if (url.length < 900000 || quality < 0.3) return url;
+    scale *= 0.8;
+  }
+}
+
+function roomImage(name, loaded) {
+  const img = h("img", { class: "room-photo", alt: "Ảnh đính kèm", onload: loaded });
+  if (!roomImages.has(name)) roomImages.set(name, api(`/api/room/images/${encodeURIComponent(name)}`).then((r) => r.data));
+  roomImages.get(name).then((data) => { img.src = data; }, () => { roomImages.delete(name); img.alt = "Không tải được ảnh"; });
+  return img;
+}
+
 function verdictText(d, names) {
   const who = (d.who || []).map((id) => names.get(id) || id).join(", ");
   const why = d.reason ? ` (${d.reason})` : "";
@@ -243,35 +289,51 @@ async function renderRoom(main) {
   const side = h("div");
   const chips = h("div", { class: "row" });
   const pause = h("button", { class: "btn", type: "button" });
+  let looks = {};
+  let looksVersion = 0;
+  let picture = "";  // ảnh đang chờ gửi (data URL)
+  const preview = h("div", { class: "row" });
+  const picker = h("input", { type: "file", accept: "image/*", hidden: true, "aria-label": "Chọn ảnh" });
+  const attach = h("button", { class: "btn", type: "button", text: "Gửi ảnh", onclick: () => picker.click() });
   const input = h("textarea", { rows: 2, maxLength: 2000, placeholder: "Nhắn vào nhóm… Gọi @Tên để agent đó trả lời ngay", "aria-label": "Tin nhắn" });
   const send = h("button", { class: "btn primary", type: "button", text: "Gửi" });
   let data = null;
   let chatKey = "";
 
+  function lookOf(id) {
+    const index = data.agents.findIndex((a) => a.id === id);
+    const color = id === "owner" ? OWNER_COLOR : ROOM_COLORS[(index < 0 ? 0 : index) % ROOM_COLORS.length];
+    return { color, ...(looks[id] || {}) };
+  }
+
   function drawChat() {
     const names = new Map(data.agents.map((a) => [a.id, a.name]));
     const verdicts = new Map(data.state.decisions.map((d) => [d.id, d]));  // tin có hai quyết định thì lấy cái sau
-    const key = JSON.stringify([data.messages.map((m) => [m.id, !!m.retracted]), [...verdicts.values()].map((d) => [d.id, d.t]), data.state.speaking]);
+    const key = JSON.stringify([data.messages.map((m) => [m.id, !!m.retracted]), [...verdicts.values()].map((d) => [d.id, d.t]), data.state.speaking, looksVersion]);
     if (key === chatKey) return;
     const atEnd = !chatKey || chat.scrollHeight - chat.scrollTop - chat.clientHeight < 80;
     chatKey = key;
     const rows = data.messages.map((m) => {
       const owner = m.from === "owner";
       const verdict = verdicts.get(m.id);
-      return h("div", { class: `room-msg ${owner ? "owner" : ""} ${m.kind === "task" ? "task" : ""}` },
-        h("div", { class: "bubble" },
+      const look = lookOf(m.from);
+      const bubble = h("div", { class: "bubble" },
           h("span", { class: "meta" }, h("strong", { text: owner ? "Bạn" : m.name }), ` · ${timeText(m.t)}`,
             m.tokens ? ` · ${num(m.tokens)} token` : "", m.kind === "task" ? " · việc riêng, nhóm không thấy" : "",
             m.tools ? ` · công cụ đã chạy: ${m.tools.join(", ") || "không có"}` : ""),
           m.retracted ? h("s", { class: "muted", text: m.text }) : m.text,
+          m.image ? roomImage(m.image, () => { if (atEnd) chat.scrollTop = chat.scrollHeight; }) : null,
           m.retracted ? h("div", { class: "small", text: `Đã gỡ (${m.retracted.by}): ${m.retracted.reason}` }) : null,
           owner || m.retracted || m.kind === "task" ? null : h("div", {}, h("button", { class: "btn ghost small", type: "button", text: "Tin giả",
             onclick: async () => {
               if (!confirm("Gỡ tin này, đăng đính chính và xoá khỏi trí nhớ các agent?")) return;
               try { await api(`/api/room/messages/${encodeURIComponent(m.id)}/retract`, { method: "POST" }); toast("Đã gỡ. Bấm tải lại nếu chưa thấy đổi."); }
               catch (err) { reportError(err); }
-            } }))),
-        verdict ? h("div", { class: "verdict", text: verdictText(verdict, names) }) : null);
+            } })));
+      bubble.style.setProperty("--who", look.color);
+      return h("div", { class: `room-msg ${owner ? "owner" : ""} ${m.kind === "task" ? "task" : ""}` },
+        avatarNode(owner ? "Bạn" : m.name, look),
+        h("div", { class: "room-body" }, bubble, verdict ? h("div", { class: "verdict", text: verdictText(verdict, names) }) : null));
     });
     const typing = data.state.speaking.map((id) => names.get(id) || id);
     if (typing.length) rows.push(h("p", { class: "muted small", text: `${typing.join(", ")} đang soạn tin…` }));
@@ -321,13 +383,31 @@ async function renderRoom(main) {
     drawSide();
   }
 
+  function setPicture(url) {
+    picture = url;
+    fill(preview, url ? [h("img", { class: "room-thumb", src: url, alt: "Ảnh sắp gửi" }),
+      h("button", { class: "btn small", type: "button", text: "Bỏ ảnh", onclick: () => setPicture("") })] : []);
+  }
+
+  async function takePicture(file) {
+    if (!file) return;
+    try { setPicture(await shrinkImage(file, 1280)); } catch (err) { reportError(err); }
+  }
+
+  picker.addEventListener("change", () => { takePicture(picker.files[0]); picker.value = ""; });
+  input.addEventListener("paste", (e) => {
+    const file = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith("image/"));
+    if (file) { e.preventDefault(); takePicture(file); }
+  });
+
   async function post() {
     const text = input.value.trim();
-    if (!text || send.disabled) return;
+    if ((!text && !picture) || send.disabled) return;
     send.disabled = true;
     try {
-      await api("/api/room/messages", { method: "POST", body: { text } });
+      await api("/api/room/messages", { method: "POST", body: picture ? { text, image: picture } : { text } });
       input.value = "";
+      setPicture("");
       chatKey = "";  // cuộn xuống tin vừa gửi
       if (data.settings.paused) toast("Nhóm đang tạm dừng: bấm \"Cho nói tiếp\" thì các agent mới trả lời.");
       else if (!data.state.running) toast("Bot chưa chạy: bật bot ở trang Tổng quan thì các agent mới trả lời.");
@@ -347,9 +427,59 @@ async function renderRoom(main) {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); post(); }
   });
 
+  looks = (await api("/api/room/looks")).looks;
   await load();
   if (state.page !== "room") return;
   drawChips();
+
+  // Khung chat: cao thấp tuỳ ý (nhớ trên máy này) hoặc phủ kín màn hình.
+  const HEIGHT_KEY = "pylos-room-height";
+  let height = Number(storageGet(HEIGHT_KEY)) || 0;
+  const applyHeight = () => { if (height) chat.style.setProperty("--chat-h", `${height}px`); };
+  const resize = (step) => {
+    height = Math.min(1400, Math.max(240, (height || chat.clientHeight) + step));
+    storageSet(HEIGHT_KEY, String(height));
+    applyHeight();
+    chat.scrollTop = chat.scrollHeight;
+  };
+  applyHeight();
+  const full = h("button", { class: "btn small", type: "button", text: "Toàn màn hình", onclick: () => {
+    const on = windowBox.classList.toggle("full");
+    full.textContent = on ? "Thu lại" : "Toàn màn hình";
+    chat.scrollTop = chat.scrollHeight;
+  } });
+  const tools = h("div", { class: "row chat-tools" },
+    h("button", { class: "btn small", type: "button", text: "Thấp hơn", onclick: () => resize(-120) }),
+    h("button", { class: "btn small", type: "button", text: "Cao hơn", onclick: () => resize(120) }), full);
+  const windowBox = h("div", { class: "room-window" },
+    h("div", { class: "card" }, tools, chat),
+    h("div", { class: "card stack composer" }, chips, preview, input, picker, h("div", { class: "row between" },
+      h("span", { class: "muted small", text: "Không gọi ai thì điều phối viên chọn người hợp nhất. Tin ở đây không gửi lên Zalo." }),
+      h("div", { class: "row" }, attach, send))));
+
+  const lookRows = h("div", { class: "stack" });
+  const saveLook = async (id, body) => {
+    try {
+      looks[id] = (await api(`/api/room/looks/${encodeURIComponent(id)}`, { method: "PUT", body })).look;
+      looksVersion += 1;
+      drawLooks();
+      drawChat();
+    } catch (err) { reportError(err); }
+  };
+  function drawLooks() {
+    fill(lookRows, [{ id: "owner", name: "Bạn" }, ...data.agents].map(({ id, name }) => {
+      const look = lookOf(id);
+      const color = h("input", { type: "color", value: look.color, "aria-label": `Màu của ${name}`, onchange: () => saveLook(id, { color: color.value }) });
+      const file = h("input", { type: "file", accept: "image/*", hidden: true, onchange: async () => {
+        if (!file.files[0]) return;
+        try { await saveLook(id, { avatar: await shrinkImage(file.files[0], 128, true) }); } catch (err) { reportError(err); }
+      } });
+      return h("div", { class: "row look-row" }, avatarNode(name, look), h("strong", { text: name }), color, file,
+        h("button", { class: "btn small", type: "button", text: "Đổi ảnh", onclick: () => file.click() }),
+        look.avatar ? h("button", { class: "btn small ghost", type: "button", text: "Bỏ ảnh", onclick: () => saveLook(id, { avatar: "" }) }) : null);
+    }));
+  }
+  drawLooks();
 
   const boxes = ROOM_FIELDS.map(([key, label, help]) => {
     const [min, max] = data.ranges[key];
@@ -379,11 +509,9 @@ async function renderRoom(main) {
     h("div", { class: "row between" }, h("div", { class: "row" }, h("h1", { text: "Nhóm agent" }), pill),
       h("div", { class: "row" }, pause, clear)),
     h("div", { class: "room" },
-      h("div", {},
-        h("div", { class: "card" }, chat),
-        h("div", { class: "card stack" }, chips, input, h("div", { class: "row between" },
-          h("span", { class: "muted small", text: "Không gọi ai thì điều phối viên chọn người hợp nhất. Tin ở đây không gửi lên Zalo." }), send))),
+      windowBox,
       side),
+    h("details", { class: "card" }, h("summary", { text: "Màu và ảnh đại diện" }), lookRows),
     h("details", { class: "card" }, h("summary", { text: "Nhịp nói chuyện và giới hạn" }),
       h("div", { class: "stack" }, boxes.map(([, , node]) => node), h("div", { class: "row" }, save))));
   chat.scrollTop = chat.scrollHeight;

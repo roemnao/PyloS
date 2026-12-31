@@ -216,14 +216,28 @@ label.field > small { display: block; color: var(--muted); margin-top: .2rem; }
 /* nhóm agent */
 .room { margin-top: .75rem; display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr) 280px; align-items: start; }
 .room .card { margin-bottom: 1.25rem; }
-.room .chat { height: max(260px, calc(100vh - 460px)); max-height: none; }
-.room-msg { max-width: 88%; align-self: flex-start; }
-.room-msg .bubble { max-width: none; background: var(--bubble-model); border-left: 3px solid var(--border); }
-.room-msg.owner { align-self: flex-end; }
-.room-msg.owner .bubble { background: var(--bubble-user); border-left-color: var(--primary); }
+.room .chat { height: var(--chat-h, max(260px, calc(100vh - 460px))); max-height: none; }
+.room-msg { max-width: 94%; align-self: flex-start; display: flex; gap: .5rem; align-items: flex-start; }
+.room-msg .bubble { max-width: none; background: color-mix(in srgb, var(--who, #888) 9%, var(--bubble-model)); border-left: 3px solid var(--who, var(--border)); }
+.room-body { min-width: 0; }
+.room-msg .meta strong { color: color-mix(in srgb, var(--who, currentColor) 65%, var(--text)); }
+.room-msg.owner { align-self: flex-end; flex-direction: row-reverse; }
+.room-msg.owner .bubble { border-left: 0; border-right: 3px solid var(--who, var(--primary)); }
 .room-msg.task .bubble { background: transparent; border: 1px dashed var(--muted); }
 .room-msg .verdict { font-size: .78rem; color: var(--muted); padding: .15rem .1rem 0; }
 .room-msg .called { color: var(--primary-ink); font-weight: 600; }
+.avatar { flex: none; width: 34px; height: 34px; border-radius: 50%; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.room-photo { display: block; max-width: min(320px, 100%); max-height: 320px; margin-top: .35rem; }
+.room-thumb { max-width: 96px; max-height: 96px; }
+.chat-tools { justify-content: flex-end; margin-bottom: .4rem; }
+.look-row input[type="color"] { width: 44px; height: 32px; padding: 0; }
+.room-window { min-width: 0; }
+.room-window.full { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: var(--bg); padding: .5rem; overflow-y: auto; }
+.room .room-window.full .card { margin-bottom: .5rem; box-shadow: none; }
+.room-window.full > .card:first-child { flex: 1; min-height: 200px; display: flex; flex-direction: column; }
+.room-window.full .chat { flex: 1; height: auto; min-height: 0; }
+.room-window.full .composer .muted { display: none; }
 .waiting { list-style: none; margin: 0; padding: 0; }
 .waiting li { padding: .3rem 0; border-top: 1px solid var(--border); }
 .waiting li:first-child { border-top: 0; }

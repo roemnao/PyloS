@@ -33,3 +33,8 @@ def test_promises_count_only_when_the_agent_could_do_the_work():
 def test_nobody_can_run_code():
     assert is_fake("Khung code đã chạy được, nhưng thiếu va chạm.", ["du_an_doc"])
     assert not is_fake("Code chưa chạy thử, bạn thử giúp. Đã chạy được chưa thì mình không biết.".split(".")[0], [])
+
+
+def test_saying_it_ran_needs_the_run_tool():
+    assert not is_fake("Mình đã chạy thử, không có lỗi.", ["du_an_chay_thu"])
+    assert is_fake("Mình đã chạy thử, không có lỗi.", ["du_an_doc", "du_an_chay_thu (lỗi)"])

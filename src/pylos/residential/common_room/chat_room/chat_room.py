@@ -42,11 +42,12 @@ from pylos.lobby.office.model_calls.agent_brains import ERROR_REST_MS, AgentBrai
 from pylos.lobby.office.model_calls.agent_keys import AgentKeys
 from pylos.lobby.office.model_calls.call_trace import call_kind, trace_chat, trace_message
 from pylos.lobby.office.projects import agent_kit
-from pylos.residential.common_room.chat_room import fact_check, room_settings
+from pylos.residential.common_room.chat_room import fact_check, room_media, room_settings
 from pylos.residential.common_room.chat_room.room_settings import RoomSettings
 from pylos.residential.common_room.chat_room.room_store import CHAT, CLEAR, ROOM_ID, TASK, RoomStore
 from pylos.residential.residents.filter.instructions import COORDINATOR_DOC
 from pylos.residential.residents.pylos import Turn
+from pylos.residential.residents.pylos.gemini_agent import MediaRef
 from pylos.residential.residents.pylos.gemini_agent import EMPTY_REPLY, TOO_MANY_STEPS, GeminiAgent
 from pylos.residential.residents.pylos.message_handler import strip_name_prefix
 
@@ -466,7 +467,7 @@ class ChatRoom:
             note += "\n\n" + agent_kit.note(self.bot.settings, agent)
         wider = {"max_rounds": agent_kit.PROJECT_ROUNDS, "max_output_tokens": agent_kit.PROJECT_OUTPUT_TOKENS} if project else {}
         turn = Turn("user", f"Các tin gần đây trong nhóm (cũ trước, mới sau):\n{lines(recent, conf.context_lines, 600) or '(chưa có tin nào)'}"
-                            f"\n\nĐến lượt bạn, {agent.name}. {why}")
+                            f"\n\nĐến lượt bạn, {agent.name}. {why}", media=self._photos(recent))
         self._begin(agent.id)
         self._publish("running")
         trace_message(f"room-{self.clock()}", f"{agent.name} nói trong nhóm agent")
@@ -510,6 +511,15 @@ class ChatRoom:
         self._spoken.append(self.clock())
         self.life.after_turn(agent)
         return True
+
+    def _photos(self, recent: list[dict[str, Any]]) -> tuple[MediaRef, ...]:
+        """Ảnh của vài tin gần nhất để agent nhìn thấy (chỉ 2 ảnh mới nhất: ảnh nào cũng tốn token mỗi lượt)."""
+        found = []
+        for message in recent:
+            path = room_media.image_path(self.bot.settings.huts_dir, message.get("image") or "")
+            if path:
+                found.append(MediaRef(path, room_media.mime_of(path), "photo"))
+        return tuple(found[-2:])
 
     def _typing(self, agents: list[AgentProfile], me: str) -> str:
         """Người khác đang soạn cùng lúc: nhắc để hai người không nói cùng một ý."""
