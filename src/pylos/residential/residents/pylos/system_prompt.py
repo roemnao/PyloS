@@ -89,7 +89,8 @@ class PromptBuilder:
 
     def system_text(self) -> str:
         """Quy tắc chung (SYSTEM.md) đang dùng, kèm luật trung thực."""
-        return f"{self._system.read() or FALLBACK_SYSTEM}\n\n{HONESTY}"
+        text = self._system.read() or FALLBACK_SYSTEM
+        return text if HONESTY.splitlines()[0] in text else f"{text}\n\n{HONESTY}"
 
     def build(self, *, is_group: bool, tool_names: list[str], members: list[str] | None = None,
               sender_role: str = "", team_names: list[str] | None = None,

@@ -77,7 +77,8 @@ def evidence(tools: list[str]) -> str:
 def lines(messages: list[dict[str, Any]], limit: int, chars: int = LINE_CHARS) -> str:
     """Các tin gần nhất, mỗi tin một dòng "Tên: nội dung"."""
     return "\n".join(f"{m.get('name') or '?'}: {' '.join(str(m.get('text') or '').split())[:chars]}"
-                     + (f" {evidence(m['tools'])}" if "tools" in m else "") for m in messages[-limit:])
+                     + (f" {evidence(m['tools'])}" if "tools" in m else
+                        "" if m.get("from") in (None, OWNER_ID) else " [hệ thống ghi nhận: không có bằng chứng]") for m in messages[-limit:])
 
 
 class RoomCoordinator:

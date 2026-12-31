@@ -27,6 +27,7 @@ import secrets
 from dataclasses import dataclass, field
 from typing import Any, Coroutine
 
+from pylos.gate.fence.speech_limit import claim_check
 from pylos.gate.fence.speech_limit.room_coordinator import LATER, NONE, NOW, Plan, RoomCoordinator, called_agents, lines
 from pylos.gate.fence.speech_limit.text_fold import fold
 from pylos.gate.main_gate.logs.log_files import hide_in_logs
@@ -470,9 +471,20 @@ class ChatRoom:
         trace_message(f"room-{self.clock()}", f"{agent.name} nói trong nhóm agent")
         try:
             with call_kind(f"agent:{agent.id}"):
-                reply = await self.brains.of(agent.id).reply(self._system(agent, note), [turn], self._context(agent),
-                                                             tools=self._tools_for(agent, own=[*self.life.tools(agent), *project]),
-                                                             **wider, **self._overrides(agent))
+                async def answer(turns: list[Turn]) -> Any:
+                    return await self.brains.of(agent.id).reply(self._system(agent, note), turns, self._context(agent),
+                                                                tools=self._tools_for(agent, own=[*self.life.tools(agent), *project]),
+                                                                **wider, **self._overrides(agent))
+
+                reply = await answer([turn])
+                spent, admit = reply.tokens, False
+                # Bằng chứng: công cụ chạy trong lượt này, hoặc trong các tin gần đây của chính agent (nhắc lại việc đã làm thật).
+                shown = [t for m in recent if m.get("from") == agent.id for t in m.get("tools") or []]
+                if claim_check.claims_work(reply.text or "") and not claim_check.proven([*used_tools(reply.steps), *shown]):
+                    log.warning("Agent %s kể việc không có bằng chứng, bắt viết lại: %s", agent.id, reply.text)
+                    reply = await answer([turn, Turn("model", reply.text), Turn("user", claim_check.NUDGE)])
+                    spent += reply.tokens
+                    admit = claim_check.claims_work(reply.text or "") and not claim_check.proven(used_tools(reply.steps))
         except Exception as exc:  # noqa: BLE001 - model lỗi: bỏ lượt này, chỉ agent này nghỉ một lúc
             log.warning("Agent %s không nói được: %s: %s", agent.id, type(exc).__name__, str(exc))
             self.brains.rest(agent.id)
@@ -483,10 +495,12 @@ class ChatRoom:
         text = self._clean(reply.text, agent, agents)[:SOCIAL_CHARS if not reply.steps else WORK_CHARS]
         if project and reply.text == TOO_MANY_STEPS:  # việc đã làm là thật, đừng im lặng làm nhóm tưởng chưa có gì
             text = "Mình hết lượt công cụ cho lần này, việc còn dở. Phần đã ghi nằm trong lịch sử dự án."
-        self.brains.count(agent.id, reply.tokens, message=bool(text))
+        if admit:
+            text = claim_check.ADMIT
+        self.brains.count(agent.id, spent, message=bool(text))
         if not text or epoch != self._epoch:
             return True  # agent chọn im lặng, hoặc đoạn chat nó đang trả lời đã bị xoá
-        self.store.append(agent.id, agent.name, text, to=called_agents(text, agents, agent.id), model=reply.model, tokens=reply.tokens,
+        self.store.append(agent.id, agent.name, text, to=called_agents(text, agents, agent.id), model=reply.model, tokens=spent,
                           tools=used_tools(reply.steps))
         self._spoken.append(self.clock())
         self.life.after_turn(agent)
