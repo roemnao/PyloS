@@ -245,6 +245,11 @@ class Projects:
 
     # ---------- đọc ----------
 
+    def has_commit(self, project: str, sha: str) -> bool:
+        if not _SHA.fullmatch(sha):
+            return False
+        return self._run(project, "cat-file", "-e", f"{sha}^{{commit}}").returncode == 0
+
     def files(self, project: str, branch: str = MAIN) -> list[dict[str, Any]]:
         rows = []
         for line in self._git(project, "ls-tree", "-r", "-l", "-z", self._need(project, branch)).decode("utf-8", "replace").split("\0"):

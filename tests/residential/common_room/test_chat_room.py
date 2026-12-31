@@ -304,11 +304,11 @@ async def test_room_agents_only_get_allowed_tools_and_no_user_data(room, agent):
     owner(room, "@Mira ơi")
     await room.tick()
     call = agent.calls[0]
-    assert call["tools"].names() == ["tim_web", "ghi_nho", "lich_cua_toi"]  # hai cái sau chỉ đụng tới chính Mira
+    assert call["tools"].names() == ["tim_web", "ghi_nho", "lich_cua_toi", "kiem_tra_tin", "go_tin_gia"]  # hai cái sau chỉ đụng tới chính Mira
     room.registry.update("mira", {"autonomy": False})
     owner(room, "@Mira ơi")
     await room.tick()
-    assert agent.calls[-1]["tools"].names() == ["tim_web"]
+    assert agent.calls[-1]["tools"].names() == ["tim_web", "kiem_tra_tin", "go_tin_gia"]  # kiểm chứng tin không cần sống tự chủ
     assert (call["ctx"].is_owner, call["ctx"].huts_dir, call["ctx"].data_dir, call["ctx"].chat_id) == (False, None, None, ROOM_ID)
 
 
@@ -596,7 +596,7 @@ async def test_real_agent_speaks_with_its_own_tools_and_leaves_a_trace(room):
     assert said(room)[-1] == ("mira", "Vàng 80 triệu, @Khoa tính thử nhé") and room.store.messages(1)[0]["to"] == ["khoa"]
     model, config = Models.requests[0]
     declared = [d.name for t in config.tools for d in t.function_declarations or []]
-    assert model == "gemini-rieng" and declared == ["tim_web", "ghi_nho", "lich_cua_toi"]  # không có tool lịch, không có goi_agent
+    assert model == "gemini-rieng" and declared == ["tim_web", "ghi_nho", "lich_cua_toi", "kiem_tra_tin", "go_tin_gia"]  # không có tool lịch, không có goi_agent
     hut = settings.huts_dir / ROOM_ID
     assert [e["kind"] for e in call_trace.read_day(hut, call_trace.trace_days_of(hut)[0])] == ["agent:mira"]
 

@@ -251,7 +251,7 @@ async function renderRoom(main) {
   function drawChat() {
     const names = new Map(data.agents.map((a) => [a.id, a.name]));
     const verdicts = new Map(data.state.decisions.map((d) => [d.id, d]));  // tin có hai quyết định thì lấy cái sau
-    const key = JSON.stringify([data.messages.map((m) => m.id), [...verdicts.values()].map((d) => [d.id, d.t]), data.state.speaking]);
+    const key = JSON.stringify([data.messages.map((m) => [m.id, !!m.retracted]), [...verdicts.values()].map((d) => [d.id, d.t]), data.state.speaking]);
     if (key === chatKey) return;
     const atEnd = !chatKey || chat.scrollHeight - chat.scrollTop - chat.clientHeight < 80;
     chatKey = key;
@@ -263,7 +263,14 @@ async function renderRoom(main) {
           h("span", { class: "meta" }, h("strong", { text: owner ? "Bạn" : m.name }), ` · ${timeText(m.t)}`,
             m.tokens ? ` · ${num(m.tokens)} token` : "", m.kind === "task" ? " · việc riêng, nhóm không thấy" : "",
             m.tools ? ` · công cụ đã chạy: ${m.tools.join(", ") || "không có"}` : ""),
-          m.text),
+          m.retracted ? h("s", { class: "muted", text: m.text }) : m.text,
+          m.retracted ? h("div", { class: "small", text: `Đã gỡ (${m.retracted.by}): ${m.retracted.reason}` }) : null,
+          owner || m.retracted || m.kind === "task" ? null : h("div", {}, h("button", { class: "btn ghost small", type: "button", text: "Tin giả",
+            onclick: async () => {
+              if (!confirm("Gỡ tin này, đăng đính chính và xoá khỏi trí nhớ các agent?")) return;
+              try { await api(`/api/room/messages/${encodeURIComponent(m.id)}/retract`, { method: "POST" }); toast("Đã gỡ. Bấm tải lại nếu chưa thấy đổi."); }
+              catch (err) { reportError(err); }
+            } }))),
         verdict ? h("div", { class: "verdict", text: verdictText(verdict, names) }) : null);
     });
     const typing = data.state.speaking.map((id) => names.get(id) || id);

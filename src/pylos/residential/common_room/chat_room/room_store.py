@@ -9,6 +9,7 @@ Một tin: {id, t, from, name, text, to: [id agent được gọi], kind, task, 
          task   hỏi / đáp của một việc agent giao cho nhau bằng tool goi_agent (`task` = mã việc). Có thể chứa chuyện của
                 người dùng Zalo nên chỉ người trong việc đó và chủ hệ thống thấy, không lẫn vào ngữ cảnh chat của nhóm
          clear  mốc xoá đoạn chat
+         retract  gỡ tin giả (`target` = id tin bị gỡ, `text` = lý do)
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from pylos.lobby.dispatch.clock.vietnam_time import now_ms, now_vn
 from pylos.lobby.dispatch.shared.text_files import JsonLinesFile
 
 ROOM_ID = "agents-room"  # tên túp lều của nhóm, cũng là chat_id khi ghi trace
-CHAT, TASK, CLEAR = "chat", "task", "clear"
+CHAT, TASK, CLEAR, RETRACT = "chat", "task", "clear", "retract"
 MAX_TEXT = 4000
 _NAME = re.compile(r"^room_(\d{2}-\d{2}-\d{4})\.txt$")
 
@@ -68,14 +69,27 @@ class RoomStore:
         JsonLinesFile(path).append(record)
         return record
 
-    def messages(self, limit: int, *, tasks: bool = True) -> list[dict[str, Any]]:
+    def retract(self, target: str, reason: str, sender: str, name: str) -> None:
+        path = self._today()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        JsonLinesFile(path).append({"id": f"{now_ms():x}{secrets.token_hex(2)}", "t": now_ms(), "from": sender, "name": name,
+                                    "text": reason, "kind": RETRACT, "target": target})
+
+    def messages(self, limit: int, *, tasks: bool = True, retracted: bool = False) -> list[dict[str, Any]]:
         """`limit` tin gần nhất (cũ trước) sau mốc xoá cuối cùng."""
         found: list[dict[str, Any]] = []
+        removed: dict[str, dict[str, str]] = {}  # đọc từ mới về cũ nên lệnh gỡ luôn gặp trước tin bị gỡ
         for path in reversed(self._files()):
             for record in reversed(JsonLinesFile(path).read_all()):
                 if record.get("kind") == CLEAR:
                     return found[::-1]
-                if record.get("id") and (tasks or record.get("kind") == CHAT):
+                if record.get("kind") == RETRACT:
+                    removed[str(record.get("target"))] = {"by": str(record.get("name")), "reason": str(record.get("text"))}
+                elif record.get("id") and (tasks or record.get("kind") == CHAT):
+                    if record["id"] in removed:
+                        if not retracted:
+                            continue
+                        record = {**record, "retracted": removed[record["id"]]}
                     found.append(record)
                     if len(found) >= limit:
                         return found[::-1]

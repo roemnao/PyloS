@@ -20,7 +20,7 @@ from pylos.lobby.dispatch.shared.config import THINKING_LEVELS, Settings
 from pylos.lobby.dispatch.shared.text_files import JsonObjectFile
 from pylos.lobby.dispatch.shared.userdata_paths import AGENTS_ROOM_STATE_FILE
 from pylos.lobby.office.model_calls.agent_keys import AgentKeys
-from pylos.residential.common_room.chat_room import room_settings
+from pylos.residential.common_room.chat_room import fact_check, room_settings
 from pylos.residential.common_room.chat_room.room_store import CLEAR, RoomStore
 
 MAX_MESSAGE = 2000
@@ -123,7 +123,7 @@ def register(app: FastAPI, ctx: Any) -> None:
     def read_room(n: int = 150) -> dict[str, Any]:
         settings = ctx.settings()
         # Việc giao nhau có thể trích lời người dùng Zalo: ẩn cùng công tắc với trang Hội thoại.
-        messages = RoomStore(settings.huts_dir).messages(max(1, min(n, 500)), tasks=settings.admin_show_history)
+        messages = RoomStore(settings.huts_dir).messages(max(1, min(n, 500)), tasks=settings.admin_show_history, retracted=True)
         return {
             "messages": messages, "state": _state(settings), "settings": room_settings.load(settings).as_dict(),
             "ranges": {k: list(v) for k, v in room_settings.RANGES.items()},
@@ -138,6 +138,13 @@ def register(app: FastAPI, ctx: Any) -> None:
         settings = ctx.settings()
         to = called_agents(text, AgentRegistry(settings).active(), OWNER_ID)
         return {"message": RoomStore(settings.huts_dir).append(OWNER_ID, "Chủ", text.strip(), to=to)}
+
+    @app.post("/api/room/messages/{message_id}/retract")
+    def retract_message(message_id: str) -> dict[str, Any]:
+        done = fact_check.retract(ctx.settings(), message_id, "Chủ xác định là không đúng", OWNER_ID, "Chủ")
+        if "error" in done:
+            raise HTTPException(400, done["error"])
+        return done
 
     @app.delete("/api/room/messages")
     def clear_room() -> dict[str, Any]:
