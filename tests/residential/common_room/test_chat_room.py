@@ -485,7 +485,7 @@ async def test_an_own_key_reaches_neither_the_state_file_nor_the_log(room, agent
 
 async def test_ask_answers_at_once_and_stays_out_of_the_group_context(room, agent):
     agent.says = {"mira": ["42"], "khoa": ["ok"]}
-    assert await room.ask(MAIN_ID, "Mira", "bí mật là bao nhiêu") == {"agent": "Mira", "answer": "42"}
+    assert await room.ask(MAIN_ID, "Mira", "bí mật là bao nhiêu") == {"agent": "Mira", "answer": "42", "cong_cu_da_dung": []}
     records = room.store.messages(10)
     assert [(m["from"], m["kind"]) for m in records] == [("pylos", TASK), ("mira", TASK)] and records[0]["task"] == records[1]["task"]
     owner(room, "@Khoa ơi")
@@ -519,7 +519,7 @@ async def test_the_zalo_bot_can_hand_work_to_an_agent(room, agent):
     await bot.drain()
     call = agent.calls[0]
     assert "Các agent khác giúp được bạn: Mira" in call["system"]
-    assert await call["ctx"].call_agent("khoa", "tính 1+1") == {"agent": "Khoa", "answer": "ừ"}
+    assert await call["ctx"].call_agent("khoa", "tính 1+1") == {"agent": "Khoa", "answer": "ừ", "cong_cu_da_dung": []}
     room_settings.save(bot.settings, {"paused": True})
     await bot.handle_payload(event("chào", chat_id="owner-1", from_id="owner-1", chat_type="PRIVATE"))
     await bot.drain()

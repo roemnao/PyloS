@@ -261,7 +261,8 @@ async function renderRoom(main) {
       return h("div", { class: `room-msg ${owner ? "owner" : ""} ${m.kind === "task" ? "task" : ""}` },
         h("div", { class: "bubble" },
           h("span", { class: "meta" }, h("strong", { text: owner ? "Bạn" : m.name }), ` · ${timeText(m.t)}`,
-            m.tokens ? ` · ${num(m.tokens)} token` : "", m.kind === "task" ? " · việc riêng, nhóm không thấy" : ""),
+            m.tokens ? ` · ${num(m.tokens)} token` : "", m.kind === "task" ? " · việc riêng, nhóm không thấy" : "",
+            m.tools ? ` · công cụ đã chạy: ${m.tools.join(", ") || "không có"}` : ""),
           m.text),
         verdict ? h("div", { class: "verdict", text: verdictText(verdict, names) }) : null);
     });

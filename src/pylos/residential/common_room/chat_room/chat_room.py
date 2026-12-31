@@ -62,6 +62,12 @@ SOCIAL_CHARS, WORK_CHARS = 1200, 4000
 DECISIONS_KEPT = 60
 PASS_WORD = "[im lặng]"
 _COMMENT = re.compile(r"<!--.*?-->", re.S)
+_EVIDENCE = re.compile(r"\s*\[hệ thống ghi nhận:[^\]]*\]")  # nhãn do hệ thống gắn, model chép lại thì bỏ
+
+
+def used_tools(steps: Any) -> list[str]:
+    """Tên các tool đã chạy trong một lượt; tool trả {"error"} thì ghi rõ là lỗi."""
+    return list(dict.fromkeys(f"{s.name} (lỗi)" if "error" in s.result else s.name for s in steps))
 
 ROOM_NOTE = """## Nhóm chat nội bộ của các agent
 
@@ -462,7 +468,7 @@ class ChatRoom:
                 reply = await self.brains.of(agent.id).reply(self._system(agent, note), [turn], self._context(agent),
                                                              tools=self._tools_for(agent, own=self.life.tools(agent)), **self._overrides(agent))
         except Exception as exc:  # noqa: BLE001 - model lỗi: bỏ lượt này, chỉ agent này nghỉ một lúc
-            log.warning("Agent %s không nói được: %s: %s", agent.id, type(exc).__name__, str(exc)[:200])
+            log.warning("Agent %s không nói được: %s: %s", agent.id, type(exc).__name__, str(exc))
             self.brains.rest(agent.id)
             return False
         finally:
@@ -472,7 +478,8 @@ class ChatRoom:
         self.brains.count(agent.id, reply.tokens, message=bool(text))
         if not text or epoch != self._epoch:
             return True  # agent chọn im lặng, hoặc đoạn chat nó đang trả lời đã bị xoá
-        self.store.append(agent.id, agent.name, text, to=called_agents(text, agents, agent.id), model=reply.model, tokens=reply.tokens)
+        self.store.append(agent.id, agent.name, text, to=called_agents(text, agents, agent.id), model=reply.model, tokens=reply.tokens,
+                          tools=used_tools(reply.steps))
         self._spoken.append(self.clock())
         self.life.after_turn(agent)
         return True
@@ -523,7 +530,7 @@ class ChatRoom:
             if kept and speaker in others:
                 break  # model viết tiếp cả lời của người khác
             kept.append(line)
-        text = "\n".join(kept).strip()
+        text = _EVIDENCE.sub("", "\n".join(kept)).strip()
         silent = re.sub(r"[\W_]+", " ", fold(text)).strip()
         return "" if silent in ("im lang", "") else text.replace(PASS_WORD, "").strip()
 
@@ -563,7 +570,7 @@ class ChatRoom:
         except asyncio.TimeoutError:
             answer = {"error": f"{agent.name} chưa làm xong sau {ASK_TIMEOUT} giây. Hãy tự làm phần này."}
         except Exception as exc:  # noqa: BLE001 - báo cho agent đang gọi, không làm hỏng câu trả lời của nó
-            log.warning("Việc giao cho %s lỗi: %s: %s", agent.id, type(exc).__name__, str(exc)[:200])
+            log.warning("Việc giao cho %s lỗi: %s: %s", agent.id, type(exc).__name__, str(exc))
             answer = {"error": f"{agent.name} đang gặp lỗi, chưa giúp được. Hãy tự làm phần này."}
         if "error" in answer:
             self.store.append(agent.id, agent.name, f"(không làm được: {answer['error']})", kind=TASK, task=task)
@@ -589,8 +596,9 @@ class ChatRoom:
                                                          **self._overrides(agent))
         text = to_plain_text(reply.text or "").strip()[:WORK_CHARS]
         self.brains.count(agent.id, reply.tokens, message=True)
-        self.store.append(agent.id, agent.name, text, kind=TASK, task=task, model=reply.model, tokens=reply.tokens)
-        return {"agent": agent.name, "answer": text}
+        self.store.append(agent.id, agent.name, text, kind=TASK, task=task, model=reply.model, tokens=reply.tokens,
+                          tools=used_tools(reply.steps))
+        return {"agent": agent.name, "answer": text, "cong_cu_da_dung": used_tools(reply.steps)}
 
 
 __all__ = ["ChatRoom", "PendingTurn"]

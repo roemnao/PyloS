@@ -69,9 +69,15 @@ def called_agents(text: str, agents: Iterable[AgentProfile], sender: str) -> lis
     return found
 
 
+def evidence(tools: list[str]) -> str:
+    """Nhãn bằng chứng của một tin: tool hệ thống ghi nhận đã chạy, không phải lời agent tự kể."""
+    return f"[hệ thống ghi nhận: {', '.join(tools) if tools else 'không dùng công cụ nào'}]"
+
+
 def lines(messages: list[dict[str, Any]], limit: int, chars: int = LINE_CHARS) -> str:
     """Các tin gần nhất, mỗi tin một dòng "Tên: nội dung"."""
-    return "\n".join(f"{m.get('name') or '?'}: {' '.join(str(m.get('text') or '').split())[:chars]}" for m in messages[-limit:])
+    return "\n".join(f"{m.get('name') or '?'}: {' '.join(str(m.get('text') or '').split())[:chars]}"
+                     + (f" {evidence(m['tools'])}" if "tools" in m else "") for m in messages[-limit:])
 
 
 class RoomCoordinator:
@@ -133,7 +139,7 @@ class RoomCoordinator:
                 data, tokens = await self._agent.classify(self._instructions() or COORDINATOR_SYSTEM, text,
                                                           model=self._settings().filter_model or None)
         except Exception as exc:  # noqa: BLE001 - AI lỗi: bên gọi chọn phương án rẻ
-            log.warning("Điều phối viên lỗi: %s: %s", type(exc).__name__, str(exc)[:200])
+            log.warning("Điều phối viên lỗi: %s: %s", type(exc).__name__, str(exc))
             return Plan(NONE, reason=f"AI điều phối lỗi: {type(exc).__name__}", stage="error")
         known = {n: a.id for a in candidates for n in _call_names(a)}
         chosen = data.get("who")

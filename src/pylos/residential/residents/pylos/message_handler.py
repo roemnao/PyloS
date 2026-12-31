@@ -410,7 +410,7 @@ class Bot:
                     if count < self.SUMMARY_MAX_FAILURES:
                         self._archive_failures[chat_id] = (count, time.monotonic() + self.SUMMARY_RETRY_SECONDS)
                         log.warning("Tóm tắt memorydata ngày cũ ở chat %s lỗi (lần %d), %d phút nữa thử lại: %s: %s",
-                                    chat_id, count, self.SUMMARY_RETRY_SECONDS // 60, type(exc).__name__, str(exc)[:150])
+                                    chat_id, count, self.SUMMARY_RETRY_SECONDS // 60, type(exc).__name__, str(exc))
                         return
                     log.warning("Tóm tắt memorydata ngày cũ ở chat %s lỗi %d lần: cất file cũ, giữ tóm tắt trước đó",
                                 chat_id, count)
@@ -605,7 +605,7 @@ class Bot:
                                     else "; thêm TAVILY_API_KEY để có nguồn tìm dự phòng")
                         problems.append("Google Search của Gemini hết hạn mức")
                     else:
-                        log.warning("Gemini Google Search lỗi: %s: %s", type(exc).__name__, str(exc)[:150])
+                        log.warning("Gemini Google Search lỗi: %s: %s", type(exc).__name__, str(exc))
                         problems.append("Google Search của Gemini đang lỗi")
                 else:
                     if brain is None:
@@ -646,7 +646,7 @@ class Bot:
             try:
                 result, tokens = await watch(url, question)
             except Exception as exc:  # noqa: BLE001 - video riêng tư, quá dài, hết hạn mức...
-                log.warning("Xem video %s lỗi: %s: %s", url, type(exc).__name__, str(exc)[:150])
+                log.warning("Xem video %s lỗi: %s: %s", url, type(exc).__name__, str(exc))
                 return {"error": "Không xem được video (có thể video riêng tư, bị giới hạn tuổi hoặc quá dài)."}
             self.usage.add(tokens)
             self.stats.incr("tokens", tokens)

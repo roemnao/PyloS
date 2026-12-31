@@ -3,7 +3,8 @@
 Hai tiến trình cùng ghi (bot ghi tin của agent, trang quản lý ghi tin của chủ) nên file CHỈ GHI THÊM, không bao giờ ghi đè:
 "xoá đoạn chat" là thêm một dòng kind="clear", các tin trước dòng đó không còn được đọc.
 
-Một tin: {id, t, from, name, text, to: [id agent được gọi], kind, task, model, tokens}
+Một tin: {id, t, from, name, text, to: [id agent được gọi], kind, task, model, tokens, tools}
+  tools  bằng chứng do hệ thống ghi: tool đã chạy trong lượt viết tin đó ([] = không dùng tool nào; không có = không rõ)
   kind   chat   tin trong nhóm
          task   hỏi / đáp của một việc agent giao cho nhau bằng tool goi_agent (`task` = mã việc). Có thể chứa chuyện của
                 người dùng Zalo nên chỉ người trong việc đó và chủ hệ thống thấy, không lẫn vào ngữ cảnh chat của nhóm
@@ -51,13 +52,16 @@ class RoomStore:
         return self.folder / f"room_{now_vn():%d-%m-%Y}.txt"
 
     def append(self, sender: str, name: str, text: str, *, to: list[str] | tuple[str, ...] = (), kind: str = CHAT,
-               task: str = "", model: str = "", tokens: int = 0) -> dict[str, Any]:
+               task: str = "", model: str = "", tokens: int = 0,
+               tools: list[str] | None = None) -> dict[str, Any]:
         t = now_ms()
         record: dict[str, Any] = {"id": f"{t:x}{secrets.token_hex(2)}", "t": t, "from": sender, "name": name,
                                   "text": text[:MAX_TEXT], "to": list(to), "kind": kind}
         for key, value in (("task", task), ("model", model), ("tokens", tokens)):
             if value:
                 record[key] = value
+        if tools is not None:
+            record["tools"] = tools
         path = self._today()
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
