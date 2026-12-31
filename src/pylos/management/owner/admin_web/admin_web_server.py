@@ -34,7 +34,7 @@ from pylos.lobby.dispatch.handover import handover, handover_job
 from pylos.management.owner.admin_web import google_login
 from pylos.management.owner.admin_web.google_login import TTL_SECONDS, PendingLogins
 from pylos.management.owner.admin_web.admin_sessions import AdminDevices, AdminSessions
-from pylos.management.owner.admin_web import agent_life_api, agents_api, settings_file
+from pylos.management.owner.admin_web import agent_life_api, agents_api, projects_api, settings_file
 from pylos.lobby.dispatch.registry.agent_registry import SOUL_FILE, AgentRegistry
 from pylos.residential.common_room.chat_room.room_store import ROOM_ID
 from pylos.lobby.office.model_calls import ModelCalls, call_trace, settings_lookup
@@ -632,6 +632,7 @@ def create_app(ctx: AdminContext, port: int) -> FastAPI:
         entry = entries[index]
         return {**entry, "system": call_trace.read_system(hut, str(entry.get("system_sha") or ""))}
 
+    projects_api.register(app, ctx)  # trang Dự án và chạy thử
     agents_api.register(app, ctx)  # trang Agent và Nhóm agent
     agent_life_api.register(app, ctx)  # khoá, lịch, trí nhớ, tính cách tự phát triển của từng agent
 

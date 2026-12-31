@@ -3,6 +3,7 @@
 Gói là một file zip gồm:
   data/...                   toàn bộ Settings.data_dir (cài đặt nhóm, thống kê...)
   huts/...                   toàn bộ Settings.huts_dir (túp lều: memorydata, session của từng người / nhóm)
+  projects/...               dự án các agent làm chung, kèm lịch sử git (không kèm .git/config và hook)
   workspace/...              Settings.workspace_dir, chỉ khi nó nằm ngoài data_dir
   agents/<id>/...            căn hộ (SOUL.md...) của các agent khác đang có trong sổ agent
   life/<id>/...              trí nhớ, tính cách tự phát triển và lịch riêng của từng agent (cả agent chính)
@@ -74,6 +75,23 @@ def _workspace_outside_data(settings: Settings) -> bool:
     return False
 
 
+# Phần của .git được mang theo. Cấu hình và hook thì không bao giờ: chúng có thể làm git chạy lệnh ở máy nhận.
+_GIT_PARTS = {"HEAD", "packed-refs", "index", "objects", "refs", "logs"}
+
+
+def _project_part(parts: tuple[str, ...]) -> bool:
+    """`parts`: đường dẫn tính từ projects/, ví dụ ("game", ".git", "HEAD")."""
+    lower = [p.lower() for p in parts]
+    if ".git" not in lower:
+        return True
+    return len(parts) >= 3 and parts[1] == ".git" and lower.count(".git") == 1 and parts[2] in _GIT_PARTS and not parts[-1].endswith(".lock")
+
+
+def _project_files(settings: Settings) -> list[Path]:
+    root = settings.projects_dir
+    return sorted(p for p in root.rglob("*") if p.is_file() and not p.is_symlink() and _project_part(p.relative_to(root).parts)) if root.is_dir() else []
+
+
 def _life_files(settings: Settings, agent_id: str) -> list[Path]:
     return [p for name in APARTMENT_DATA_DIRS for p in _tree(settings.residents_dir / agent_id / name)]
 
@@ -82,6 +100,7 @@ def _sources(settings: Settings, also: Iterable[str] = ()) -> list[tuple[str, Pa
     """[(tên trong zip, file thật)]"""
     items = [(f"data/{p.relative_to(settings.data_dir).as_posix()}", p) for p in _tree(settings.data_dir)]
     items += [(f"huts/{p.relative_to(settings.huts_dir).as_posix()}", p) for p in _tree(settings.huts_dir)]
+    items += [(f"projects/{p.relative_to(settings.projects_dir).as_posix()}", p) for p in _project_files(settings)]
     if _workspace_outside_data(settings):
         items += [(f"workspace/{p.relative_to(settings.workspace_dir).as_posix()}", p) for p in _tree(settings.workspace_dir)]
     registry = AgentRegistry(settings)
@@ -109,7 +128,7 @@ def export_bundle(settings: Settings, dest: Path, *, origin: str = "", also: Ite
     sources = _sources(settings, also)
     manifest = {
         "origin": origin or socket.gethostname(), "created_at": now_ms(), "version": __version__,
-        "layout": LAYOUT_VERSION,
+        "layout": LAYOUT_VERSION, "projects": True,
         "receive_mode": settings.receive_mode, "files": len(sources),
         "bytes": sum(p.stat().st_size for _, p in sources),
     }
@@ -134,6 +153,10 @@ def _target(settings: Settings, arc: str) -> Path | None:
         return settings.zalo_session_file
     if arc == FILTER_EXPERIENCE_ARC:
         return settings.filter_workspace_dir / EXPERIENCE_NAME
+    if len(parts) >= 2 and parts[0] == "projects":
+        target = settings.projects_dir.joinpath(*parts[1:])
+        inside = settings.projects_dir.resolve() in target.resolve().parents
+        return target if inside and _project_part(parts[1:]) else None
     if len(parts) >= 2 and parts[0] == "data":
         root = settings.data_dir
     elif len(parts) >= 2 and parts[0] == "huts":
@@ -234,6 +257,8 @@ def import_bundle(settings: Settings, zip_path: Path) -> dict[str, Any]:
                 tmp.unlink(missing_ok=True)
             raise
     for tmp, target in staged:
+        if target.exists():  # object của git là file chỉ đọc, Windows không cho ghi đè
+            os.chmod(target, 0o644)
         for attempt in range(5):
             try:
                 os.replace(tmp, target)
@@ -249,6 +274,11 @@ def import_bundle(settings: Settings, zip_path: Path) -> dict[str, Any]:
     for root, _ in roots:
         for path in _tree(root):
             if path.resolve() not in wanted:
+                path.unlink(missing_ok=True)
+    if manifest.get("projects"):  # gói của bản cũ không có phần này: giữ nguyên dự án ở đây
+        for path in _project_files(settings):
+            if path.resolve() not in wanted:
+                os.chmod(path, 0o644)
                 path.unlink(missing_ok=True)
     # Đời sống của agent: chỉ dọn agent có trong gói, gói của bản cũ không có phần này thì trí nhớ ở đây giữ nguyên.
     for agent_id in lives:

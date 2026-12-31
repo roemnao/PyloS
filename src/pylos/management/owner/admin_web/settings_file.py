@@ -210,6 +210,7 @@ SECRETS: dict[str, str] = {
     "SCHEDULE_API_KEY": "Khoá agent của web bot lịch (chỉ để giao lịch)",
     "TAVILY_API_KEY": "Khoá Tavily (tìm web miễn phí khoảng 1.000 lượt/tháng, lấy ở tavily.com)",
     "BRAVE_API_KEY": "Khoá Brave Search API (tìm web khi Gemini không có hạn mức Google Search)",
+    "GITHUB_PROJECTS_TOKEN": "Khoá GitHub cho dự án của các agent (chỉ cấp cho đúng kho của dự án)",
     "ADMIN_GOOGLE_CLIENT_SECRET": "Google Client secret của trang quản lý",
     "REMOTE_ADMIN_TOKEN": "Khoá kết nối VPS (tự đặt khi Kết nối VPS bằng Gmail; hoặc dán ADMIN_TOKEN của VPS)",
 }

@@ -374,9 +374,11 @@ class GeminiAgent:
 
     async def reply(self, system: str, turns: list[Turn], ctx: ToolContext, *, model: str | None = None,
                     thinking_level: str | None = None, fallbacks: tuple[str, ...] = (),
-                    tools: ToolRegistry | None = None) -> AgentReply:
+                    tools: ToolRegistry | None = None, max_rounds: int | None = None,
+                    max_output_tokens: int | None = None) -> AgentReply:
         """`model` / `thinking_level` / `fallbacks` / `tools`: ghi đè cho riêng lượt này (model hồ sơ của chat, bộ tool của
-        một agent trong nhóm), không đổi cấu hình chung."""
+        một agent trong nhóm), không đổi cấu hình chung. `max_rounds` / `max_output_tokens`: nới cho lượt làm dự án."""
+        rounds = max(self._max_rounds, max_rounds or 0)
         types = self._types
         toolbox = self._tools if tools is None else tools
         declarations = toolbox.declarations()
@@ -384,7 +386,7 @@ class GeminiAgent:
         level = self._thinking_level if thinking_level is None else thinking_level
         config = types.GenerateContentConfig(
             system_instruction=system,
-            max_output_tokens=self._max_output_tokens,
+            max_output_tokens=max(self._max_output_tokens, max_output_tokens or 0),
             tools=[types.Tool(function_declarations=declarations)] if declarations else None,
             # Tự chạy vòng lặp để kiểm soát số vòng và quyền của từng tool.
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
@@ -401,22 +403,22 @@ class GeminiAgent:
             thinking = level if config.thinking_config is not None else ""
             return AgentReply(text, tokens, tuple(steps), used, int((time.monotonic() - started) * 1000), thinking)
 
-        for round_number in range(self._max_rounds + 1):
+        for round_number in range(rounds + 1):
             response, used = await self._generate_any(contents, config, models, level=level, kind="reply")
             models = [used]  # các vòng tool sau ở lại đúng model đã trả lời (không trộn model giữa chừng)
             tokens += _usage_tokens(response)
             calls = response.function_calls or []
             if not calls:
                 return done((response.text or "").strip() or EMPTY_REPLY)
-            if round_number == self._max_rounds:
-                log.warning("Hết %d vòng tool mà model vẫn muốn gọi tiếp", self._max_rounds)
+            if round_number == rounds:
+                log.warning("Hết %d vòng tool mà model vẫn muốn gọi tiếp", rounds)
                 return done(TOO_MANY_STEPS)
             # Giữ nguyên content của model (kể cả thought signature) trước khi trả kết quả tool.
             contents.append(response.candidates[0].content)
             parts = []
             for call in calls:
                 args = dict(call.args or {})
-                log.info("Tool %s(%s)", call.name, args)
+                log.info("Tool %s(%s)", call.name, {k: f"({len(v)} ký tự)" if isinstance(v, str) and len(v) > 2000 else v for k, v in args.items()})
                 tool_started = time.monotonic()
                 result = await toolbox.call(call.name, args, ctx)
                 steps.append(ToolStep(call.name, args, result, int((time.monotonic() - tool_started) * 1000)))

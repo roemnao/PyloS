@@ -40,6 +40,7 @@ from pylos.lobby.office.growth.agent_life import AgentLife
 from pylos.lobby.office.model_calls.agent_brains import ERROR_REST_MS, AgentBrains
 from pylos.lobby.office.model_calls.agent_keys import AgentKeys
 from pylos.lobby.office.model_calls.call_trace import call_kind, trace_chat, trace_message
+from pylos.lobby.office.projects import agent_kit
 from pylos.residential.common_room.chat_room import room_settings
 from pylos.residential.common_room.chat_room.room_settings import RoomSettings
 from pylos.residential.common_room.chat_room.room_store import CHAT, CLEAR, ROOM_ID, TASK, RoomStore
@@ -458,6 +459,10 @@ class ChatRoom:
         recent = self.store.messages(conf.context_lines, tasks=False)
         note = ROOM_NOTE.format(name=agent.name, people=self._people(agents, agent.id), pass_word=PASS_WORD,
                                 now=f"{now_vn():%H:%M %d/%m/%Y}", others_typing=self._typing(agents, agent.id))
+        project = agent_kit.tools(self.bot.settings, agent)
+        if project:
+            note += "\n\n" + agent_kit.note(self.bot.settings, agent)
+        wider = {"max_rounds": agent_kit.PROJECT_ROUNDS, "max_output_tokens": agent_kit.PROJECT_OUTPUT_TOKENS} if project else {}
         turn = Turn("user", f"Các tin gần đây trong nhóm (cũ trước, mới sau):\n{lines(recent, conf.context_lines, 600) or '(chưa có tin nào)'}"
                             f"\n\nĐến lượt bạn, {agent.name}. {why}")
         self._begin(agent.id)
@@ -466,7 +471,8 @@ class ChatRoom:
         try:
             with call_kind(f"agent:{agent.id}"):
                 reply = await self.brains.of(agent.id).reply(self._system(agent, note), [turn], self._context(agent),
-                                                             tools=self._tools_for(agent, own=self.life.tools(agent)), **self._overrides(agent))
+                                                             tools=self._tools_for(agent, own=[*self.life.tools(agent), *project]),
+                                                             **wider, **self._overrides(agent))
         except Exception as exc:  # noqa: BLE001 - model lỗi: bỏ lượt này, chỉ agent này nghỉ một lúc
             log.warning("Agent %s không nói được: %s: %s", agent.id, type(exc).__name__, str(exc))
             self.brains.rest(agent.id)
@@ -475,6 +481,8 @@ class ChatRoom:
             self.speaking.discard(agent.id)
             self._owner_turns.discard(agent.id)
         text = self._clean(reply.text, agent, agents)[:SOCIAL_CHARS if not reply.steps else WORK_CHARS]
+        if project and reply.text == TOO_MANY_STEPS:  # việc đã làm là thật, đừng im lặng làm nhóm tưởng chưa có gì
+            text = "Mình hết lượt công cụ cho lần này, việc còn dở. Phần đã ghi nằm trong lịch sử dự án."
         self.brains.count(agent.id, reply.tokens, message=bool(text))
         if not text or epoch != self._epoch:
             return True  # agent chọn im lặng, hoặc đoạn chat nó đang trả lời đã bị xoá

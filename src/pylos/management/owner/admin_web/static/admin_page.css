@@ -314,3 +314,9 @@ body.target-vps .wordmark::after { content: " · VPS"; color: var(--err); }
 .steps li.error { color: var(--err); }
 .steps li.ok { color: inherit; }
 .ok-text { color: var(--ok); font-weight: 600; }
+
+/* dự án */
+.project-files { list-style: none; margin: .75rem 0 0; padding: 0; }
+.project-files li { padding: .35rem 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.project-files .btn { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.project-view { background: var(--field); padding: .75rem; margin: 0; font-family: var(--mono); font-size: .82rem; max-height: 70vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }

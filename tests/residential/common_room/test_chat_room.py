@@ -599,3 +599,18 @@ async def test_real_agent_speaks_with_its_own_tools_and_leaves_a_trace(room):
     assert model == "gemini-rieng" and declared == ["tim_web", "ghi_nho", "lich_cua_toi"]  # không có tool lịch, không có goi_agent
     hut = settings.huts_dir / ROOM_ID
     assert [e["kind"] for e in call_trace.read_day(hut, call_trace.trace_days_of(hut)[0])] == ["agent:mira"]
+
+
+async def test_an_active_project_gives_the_agents_tools_and_more_room_to_work(room, agent):
+    from pylos.lobby.office.projects.repo import Projects
+
+    owner(room, "@Khoa chào")
+    await room.tick()
+    assert "max_rounds" not in agent.calls[-1] and "du_an_ghi" not in agent.calls[-1]["tools"].names()
+    store = Projects(room.bot.settings)
+    store.create("Game", "làm game rắn")
+    store.update("game", active=True)
+    owner(room, "@Khoa làm đi")
+    await room.tick()
+    call = agent.calls[-1]
+    assert "du_an_ghi" in call["tools"].names() and call["max_rounds"] == 10 and "làm game rắn" in call["system"]

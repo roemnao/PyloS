@@ -11,6 +11,7 @@
     residential/residents/<agent>/{memory,persona,schedule}/   trí nhớ, tính cách tự phát triển và lịch riêng của từng agent (cả pylos)
     residential/residents/pylos/workspace/   tài liệu riêng của bot (SOUL.md...), bot đọc hết; MEMORY.md (ghi nhớ). Git theo dõi (trừ .backup/)
     gate/fence/SYSTEM.md                     quy tắc chung của bot (nằm ở hàng rào, bot không tự sửa), git theo dõi
+    gate/fence/projects/<mã>/                dự án các agent làm chung (mỗi dự án một kho git riêng), projects.txt là sổ dự án
     lobby/office/agent_tools/custom/         tool người dùng tự viết (.py)
 
 Git bỏ qua nội dung secrets, runtime, guest_house/data, custom (.gitignore); workspace và fence/SYSTEM.md thì git theo dõi. Tên từng file và ý nghĩa: xem các hằng số bên dưới.
@@ -44,6 +45,7 @@ SESSION_REL = f"{SECRETS_REL}/zalo_login_session.json"       # phiên đăng nh�
 DATA_REL = f"{CITY}/gate/guest_house/data"
 HUTS_REL = f"{CITY}/gate/guest_house/huts"                  # túp lều: mỗi người / nhóm một thư mục
 WORKSPACE_REL = f"{CITY}/residential/residents/pylos/workspace"   # tài liệu riêng của bot (SOUL.md...), MEMORY.md (ghi nhớ)
+PROJECTS_REL = f"{CITY}/gate/fence/projects"                # dự án các agent làm chung, mỗi dự án một kho git riêng
 SYSTEM_FILE_REL = f"{CITY}/gate/fence/SYSTEM.md"             # quy tắc chung của bot, ở hàng rào
 TOOLS_REL = f"{CITY}/lobby/office/agent_tools/custom"        # tool người dùng tự viết (.py)
 SYSTEM_REL = f"{CITY}/management/owner/runtime"
@@ -53,7 +55,7 @@ FILTER_WORKSPACE_REL = f"{CITY}/residential/residents/filter/workspace"   # căn
 RESIDENTS_REL = f"{CITY}/residential/residents"              # mỗi agent một căn hộ: residents/<id>/workspace/ (SOUL.md)
 APARTMENT_DATA_DIRS = ("memory", "persona", "schedule")       # dữ liệu agent tự ghi trong căn hộ của nó (git bỏ qua)
 AGENT_KEYS_REL = f"{SECRETS_REL}/agent_keys.txt"              # khoá API riêng của từng agent (không bao giờ vào gói chuyển máy)
-RUNTIME_DIRS = (SECRETS_REL, DATA_REL, HUTS_REL, WORKSPACE_REL, FILTER_WORKSPACE_REL, TOOLS_REL, SYSTEM_REL)
+RUNTIME_DIRS = (SECRETS_REL, DATA_REL, HUTS_REL, WORKSPACE_REL, FILTER_WORKSPACE_REL, TOOLS_REL, SYSTEM_REL, PROJECTS_REL)
 
 # Bố cục trung gian (userdata/), chỉ còn dùng để chuyển sang Thành.
 USERDATA = "userdata"
