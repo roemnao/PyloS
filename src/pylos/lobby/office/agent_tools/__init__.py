@@ -13,7 +13,7 @@ import inspect
 import logging
 import pkgutil
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
@@ -104,6 +104,20 @@ class ToolRegistry:
     def only(self, names: tuple[str, ...]) -> ToolRegistry:
         """Bộ tool chỉ gồm các tên này: agent trong nhóm chỉ được dùng tool chủ cho phép."""
         return ToolRegistry([tool for name, tool in self._tools.items() if name in names])
+
+    def watch(self, names: tuple[str, ...], seen: set[str]) -> ToolRegistry:
+        """Bản sao của bộ tool: tool nào trong `names` chạy không lỗi thì ghi tên vào `seen`."""
+        def watched(tool: Tool) -> Tool:
+            async def handler(args: dict[str, Any], ctx: ToolContext) -> Any:
+                result = tool.handler(args, ctx)
+                if inspect.isawaitable(result):
+                    result = await result
+                if not (isinstance(result, dict) and "error" in result):
+                    seen.add(tool.name)
+                return result
+            return replace(tool, handler=handler)
+
+        return ToolRegistry([watched(t) if t.name in names else t for t in self._tools.values()])
 
     def declarations(self) -> list[dict[str, Any]]:
         return [

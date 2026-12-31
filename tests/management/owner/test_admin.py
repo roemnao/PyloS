@@ -565,3 +565,14 @@ def test_trace_api_lists_calls_checks_chat_and_respects_history_switch(client, e
     env_path.write_text(ENV_TEXT + "ADMIN_SHOW_HISTORY=false\n", encoding="utf-8")
     assert client.get("/api/trace", headers=AUTH).status_code == 403
     assert client.get("/api/trace/g1", headers=AUTH).status_code == 403
+
+
+def test_owner_marks_a_room_message_as_fake(client, env_path, tmp_path):
+    from pylos.residential.common_room.chat_room.room_store import RoomStore
+
+    store = RoomStore(AdminContext(env_path, tmp_path).settings().huts_dir)
+    fake = store.append("khoa", "Khoa", "Tôi đã làm xong rồi", tools=[])
+    assert client.post(f"/api/room/messages/{fake['id']}/retract", headers=AUTH).json()["ok"]
+    first = client.get("/api/room", headers=AUTH).json()["messages"][0]
+    assert first["retracted"]["by"] == "Chủ"
+    assert client.post("/api/room/messages/sai/retract", headers=AUTH).status_code == 400
