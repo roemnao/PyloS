@@ -35,9 +35,10 @@ class PlayTestUnavailable(Exception):
     pass
 
 
-def install_hint() -> str:
+def install_hint(cause: str = "") -> str:
     user = getpass.getuser() if hasattr(os, "getuid") else "<user chạy bot>"
-    return (f"Chưa chạy thử được vì máy chủ chưa cài trình duyệt. Chủ cần chạy trên máy chủ (một lần): "
+    why = f" Lỗi gặp phải: {cause[:400]}." if cause else ""
+    return (f"Chưa chạy thử được vì trình duyệt trên máy chủ chưa dùng được.{why} Chủ cần chạy trên máy chủ (một lần): "
             f"(1) uv pip install --python {sys.executable} playwright  (2) sudo {sys.executable} -m playwright install-deps chromium  "
             f"(3) sudo -u {user} {sys.executable} -m playwright install chromium")
 
@@ -58,7 +59,8 @@ async def _launch(api: Any) -> Any:
         try:
             browser = await api.chromium.launch(executable_path=path, args=ARGS)
         except Exception:  # noqa: BLE001
-            raise PlayTestUnavailable(install_hint()) from first
+            lines = [line.strip() for line in str(first).splitlines() if line.strip(" ╔╗╚╝═║")]
+            raise PlayTestUnavailable(install_hint(" | ".join(lines[:4]))) from first
         log.warning("Chromium chạy không có sandbox (%s)", str(first).splitlines()[0][:200])
         return browser
 
@@ -70,8 +72,8 @@ async def play(store: Projects, project: str, branch: str, actions: list[Any]) -
         raise ProjectError(f"Nhánh {branch} không có index.html ở thư mục gốc.")
     try:
         from playwright.async_api import async_playwright
-    except ImportError:
-        raise PlayTestUnavailable(install_hint()) from None
+    except ImportError as exc:
+        raise PlayTestUnavailable(install_hint(f"chưa có thư viện playwright ({exc})")) from None
     report: dict[str, Any] = {"nhanh": branch, "man_hinh": f"{WIDTH}x{HEIGHT} (điện thoại, cảm ứng)", "loi_js": [], "canh_bao": [],
                               "thao_tac": []}
 
