@@ -1058,6 +1058,65 @@ function logKind(text) {
   return found ? found[0] : "system";
 }
 
+const LOG_HEAD = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})(?:,\d+)? (DEBUG|INFO|WARNING|ERROR|CRITICAL) ([^\s:]+): ?(.*)$/;
+const LOG_SUMMARY_CHARS = 200;
+const LOG_MERGE_WINDOW = 8; // mục lặp lại trong từng này mục gần nhất thì gộp (×N)
+
+// Lỗi 429 của Gemini dài cả màn hình: rút còn model, hạn mức và thời gian phải đợi.
+function quotaSummary(message, whole) {
+  const at = message.search(/\w*Error: 429 RESOURCE_EXHAUSTED/);
+  if (at < 0) return null;
+  const model = /model: ([\w.-]+)/.exec(whole);
+  const limit = /limit: (\d+)/.exec(whole);
+  const wait = /retry in (?:(\d+)h)?(?:(\d+)m)?([\d.]+)s/i.exec(whole);
+  const per = /PerDay|per day/i.test(whole) ? "/ngày" : /PerMinute|per minute/i.test(whole) ? "/phút" : "";
+  const parts = [`${message.slice(0, at)}hết hạn mức Gemini (429)`];
+  if (model) parts.push(model[1]);
+  if (limit) parts.push(`giới hạn ${limit[1]}${per}`);
+  const key = parts.join(" · ");
+  if (wait) {
+    const [, hours, minutes, seconds] = wait;
+    const left = hours || minutes ? [hours && `${hours} giờ`, minutes && `${minutes} phút`].filter(Boolean).join(" ")
+      : `${Math.ceil(Number(seconds))} giây`;
+    parts.push(`thử lại sau ${left}`);
+  }
+  return { text: parts.join(" · "), key };
+}
+
+function logRow(entry) {
+  const [head, ...rest] = entry.text.split("\n");
+  const m = LOG_HEAD.exec(head);
+  const [, date = "", time = "", , logger = "", message = head] = m || [];
+  const quota = quotaSummary(message, entry.text);
+  let summary = quota ? quota.text : message;
+  const long = summary.length > LOG_SUMMARY_CHARS;
+  if (long) summary = `${summary.slice(0, LOG_SUMMARY_CHARS)}…`;
+  if (!quota && rest.length) summary += `\n${rest[rest.length - 1].trim().slice(0, LOG_SUMMARY_CHARS)}`; // dòng cuối traceback là lỗi thật
+  const kind = logKind(head);
+  const row = h("div", { class: `entry ${entry.level}` },
+    h("div", { class: "log-meta" },
+      time && h("span", { class: "log-time", text: time, title: date }),
+      h("span", { class: "log-level", text: entry.level }),
+      h("span", { class: `log-kind ${kind}`, text: LOG_KINDS.find(([value]) => value === kind)[1] }),
+      logger && h("span", { class: "log-source", text: logger.split(".").pop(), title: logger }),
+      entry.count > 1 && h("span", { class: "log-count", text: `×${entry.count}` })),
+    h("div", { class: "log-message", text: summary }),
+    (long || quota || rest.length > 0) && h("details", {}, h("summary", { text: "Chi tiết" }), h("div", { class: "log-raw", text: entry.text })));
+  row.entry = entry;
+  entry.key = `${entry.level} ${logger} ${quota ? quota.key : message}`;
+  return row;
+}
+
+// Thêm một mục vào cuối khung; trùng với một mục gần đó thì mục cũ được thay bằng mục mới kèm số lần.
+function appendLog(box, level, text) {
+  const row = logRow({ level, text, count: 1 });
+  const twin = [...box.children].slice(-LOG_MERGE_WINDOW).find((el) => el.entry && el.entry.key === row.entry.key);
+  if (twin) twin.remove();
+  box.append(twin ? logRow({ level, text, count: twin.entry.count + 1 }) : row);
+  while (box.childElementCount > 1000) box.firstElementChild.remove();
+  return box.lastElementChild;
+}
+
 function renderLogs(main) {
   const box = h("div", { class: "log", role: "log", "aria-live": "off" });
   const source = h("select", { "aria-label": "Nguồn log" }, h("option", { value: "bot", text: "Bot" }), h("option", { value: "admin", text: "Giao diện" }));
@@ -1070,11 +1129,23 @@ function renderLogs(main) {
   let controller = null;
 
   const minLevel = () => (level.value ? LEVELS.indexOf(level.value) : 0);
-  function addEntry(lvl, text) {
-    if (LEVELS.indexOf(lvl) < minLevel()) return;
+  const wanted = (lvl, text) => LEVELS.indexOf(lvl) >= minLevel() && (!kind.value || logKind(text) === kind.value);
+  let last = null; // khối của mục đang nhận dòng tiếp theo; null khi mục đó bị lọc bỏ
+
+  function addLine(line) {
+    const m = LOG_LINE.exec(line);
+    if (!m && !last) return;
     const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-    box.append(h("div", { class: lvl, text }));
-    while (box.childElementCount > 3000) box.firstElementChild.remove();
+    if (m) {
+      if (box.firstElementChild && !box.firstElementChild.entry) box.replaceChildren(); // bỏ chữ "(chưa có log)"
+      last = wanted(m[1], line) ? appendLog(box, m[1], line) : null;
+    } else {
+      // Dòng tiếp theo (traceback) đi cùng mục với dòng đầu của nó.
+      const full = logRow({ ...last.entry, text: `${last.entry.text}\n${line}` });
+      full.querySelector("details").open = Boolean(last.querySelector("details[open]"));
+      last.replaceWith(full);
+      last = full;
+    }
     if (nearBottom) box.scrollTop = box.scrollHeight;
   }
 
@@ -1093,21 +1164,13 @@ function renderLogs(main) {
       if (!res.ok || !res.body) throw new ApiError(`Không theo dõi được log (HTTP ${res.status})`);
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = "";
-      let lastLevel = "INFO";
-      let lastHead = "";
       for (;;) {
         const { value, done } = await reader.read();
         if (done) break;
         buffer += value;
         const lines = buffer.split("\n");
         buffer = lines.pop();
-        for (const line of lines) {
-          if (!line) continue;
-          const m = LOG_LINE.exec(line);
-          if (m) { lastLevel = m[1]; lastHead = line; }
-          // Dòng tiếp theo (traceback) đi cùng loại với dòng đầu của nó.
-          if (!kind.value || logKind(lastHead || line) === kind.value) addEntry(lastLevel, line);
-        }
+        for (const line of lines) if (line) addLine(line);
       }
     } catch (err) {
       reportError(err);
@@ -1118,8 +1181,10 @@ function renderLogs(main) {
     stopLive();
     const data = await api(`/api/logs?source=${source.value}&n=${kind.value ? 2000 : 300}&level=${level.value}`);
     const entries = data.entries.filter((e) => !kind.value || logKind(e.text) === kind.value).slice(-300);
-    box.replaceChildren(...(entries.length ? entries.map((e) => h("div", { class: e.level, text: e.text }))
-      : [h("div", { class: "muted", text: "(chưa có log)" })]));
+    box.replaceChildren();
+    last = null;
+    for (const e of entries) last = appendLog(box, e.level, e.text);
+    if (!entries.length) box.append(h("div", { class: "muted", text: "(chưa có log)" }));
     box.scrollTop = box.scrollHeight;
     startLive();
   }

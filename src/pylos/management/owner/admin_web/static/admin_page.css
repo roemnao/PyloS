@@ -247,17 +247,44 @@ label.field > small { display: block; color: var(--muted); margin-top: .2rem; }
 .log {
   background: var(--field);
   border-radius: 0;
-  padding: .5rem .75rem;
-  font-family: var(--mono);
-  font-size: .8rem;
+  padding: .5rem;
+  font-size: .85rem;
   height: 65vh;
   overflow: auto;
-  white-space: pre-wrap;
   word-break: break-word;
+  --log-info: #6cb6ff;
+  --log-tool: #c9a0ff;
+  --log-model: #ff9f5a;
+  --log-zalo: #4fd6c9;
+  --log-schedule: #ff8fc7;
+  --log-agent: #7ce38b;
 }
-.log .WARNING { color: var(--warn); }
-.log .ERROR, .log .CRITICAL { color: var(--danger); }
-.log .DEBUG { color: var(--muted); }
+:root[data-theme="light"] .log {
+  --log-info: #0b5cad;
+  --log-tool: #6b35b5;
+  --log-model: #a34a00;
+  --log-zalo: #00695f;
+  --log-schedule: #a3236b;
+  --log-agent: #1e7b34;
+}
+/* mỗi mục một khối: vạch trái và nhãn mang màu của mức, chữ nội dung giữ màu thường cho dễ đọc */
+.log .entry { --level: var(--log-info); border-left: 4px solid var(--level); background: var(--surface); padding: .4rem .6rem; margin-bottom: .5rem; }
+.log .entry.WARNING { --level: var(--warn); }
+.log .entry.ERROR, .log .entry.CRITICAL { --level: var(--danger); background: color-mix(in srgb, var(--err) 10%, var(--surface)); }
+.log .entry.DEBUG { --level: var(--muted); }
+.log-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .6rem; font-size: .75rem; margin-bottom: .15rem; }
+.log-time, .log-source { color: var(--muted); font-family: var(--mono); }
+.log-level { color: var(--level); font-weight: 700; }
+.log-kind { border: 1px solid currentColor; padding: 0 .35rem; color: var(--muted); }
+.log-kind.tool { color: var(--log-tool); }
+.log-kind.model { color: var(--log-model); }
+.log-kind.zalo { color: var(--log-zalo); }
+.log-kind.schedule { color: var(--log-schedule); }
+.log-kind.agent { color: var(--log-agent); }
+.log-count { background: var(--level); color: var(--bg); font-weight: 700; padding: 0 .4rem; }
+.log-message { white-space: pre-wrap; }
+.log details summary { cursor: pointer; color: var(--muted); font-size: .75rem; margin-top: .2rem; }
+.log-raw { white-space: pre-wrap; font-family: var(--mono); font-size: .72rem; color: var(--muted); padding-top: .3rem; }
 
 .tabs { display: flex; gap: .25rem; margin-bottom: .75rem; }
 .tabs { gap: .5rem; }
