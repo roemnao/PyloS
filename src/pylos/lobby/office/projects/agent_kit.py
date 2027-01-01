@@ -15,7 +15,7 @@ from pylos.lobby.office.projects import github, play_test
 from pylos.lobby.office.projects.repo import MAIN, ProjectError, Projects
 
 READ_CHARS = 16_000
-PROJECT_ROUNDS = 10  # số vòng gọi công cụ trong một lượt làm dự án
+PROJECT_ROUNDS = 20  # số vòng gọi công cụ trong một lượt làm dự án
 PROJECT_OUTPUT_TOKENS = 8192  # một file code phải viết trọn trong một lần gọi
 
 NOTE = """## Dự án đang làm: {name}

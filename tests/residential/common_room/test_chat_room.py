@@ -613,7 +613,7 @@ async def test_an_active_project_gives_the_agents_tools_and_more_room_to_work(ro
     owner(room, "@Khoa làm đi")
     await room.tick()
     call = agent.calls[-1]
-    assert "project_write" in call["tools"].names() and call["max_rounds"] == 10 and "làm game rắn" in call["system"]
+    assert "project_write" in call["tools"].names() and call["max_rounds"] == 20 and "làm game rắn" in call["system"]
 
 
 async def test_a_claim_without_a_tool_is_rewritten_before_it_is_posted(room, agent):
