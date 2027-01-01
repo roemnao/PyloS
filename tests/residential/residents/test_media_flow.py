@@ -155,11 +155,11 @@ async def test_group_media_from_someone_else_after_call_is_ignored(make_bot, age
     assert len(agent.calls) == 1
 
 
-# ---------- tim_web qua Bot ----------
+# ---------- web_search qua Bot ----------
 
 
 class SearchingAgent:
-    """FakeAgent có search(): gọi tool tim_web ngay trong reply, như model thật."""
+    """FakeAgent có search(): gọi tool web_search ngay trong reply, như model thật."""
 
     def __init__(self, fake):
         self.fake, self.queries, self.tokens = fake, [], 25

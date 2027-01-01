@@ -5,8 +5,8 @@ from pylos.residential.common_room.chat_room.chat_room import used_tools
 
 
 def test_evidence_comes_from_tool_steps():
-    steps = [SimpleNamespace(name="tim_web", result={"answer": "x"}), SimpleNamespace(name="tao_tai_lieu", result={"error": "x"})]
-    assert used_tools(steps) == ["tim_web", "tao_tai_lieu (lỗi)"]
+    steps = [SimpleNamespace(name="web_search", result={"answer": "x"}), SimpleNamespace(name="create_document", result={"error": "x"})]
+    assert used_tools(steps) == ["web_search", "create_document (lỗi)"]
 
 
 def test_history_shows_evidence():

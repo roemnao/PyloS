@@ -1,4 +1,4 @@
-"""Bot: tim_web chuyển sang Brave khi Gemini hết hạn mức Google Search; Gemini xem video YouTube."""
+"""Bot: web_search chuyển sang Brave khi Gemini hết hạn mức Google Search; Gemini xem video YouTube."""
 
 from __future__ import annotations
 

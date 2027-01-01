@@ -109,7 +109,7 @@ def test_read_slice_pages_long_text(tmp_path):
     path = tmp_path / "long.txt"
     path.write_text("x" * 30, encoding="utf-8")
     first = reader.read_slice(path, 0, 12)
-    assert first["noi_dung"] == "x" * 12 and first["con_lai"] == 18 and first["doc_tiep_tu_vi_tri"] == 12
+    assert first["content"] == "x" * 12 and first["con_lai"] == 18 and first["next_offset"] == 12
     last = reader.read_slice(path, 12, 100)
     assert "con_lai" not in last
 
@@ -144,63 +144,63 @@ async def test_tools_hidden_when_off(tool):
     _, registry = tool(DOC_TOOLS="false")
     assert registry.names() == []
     _, registry = tool()
-    assert registry.names() == ["ds_tai_lieu", "doc_tai_lieu", "tao_tai_lieu", "sua_tai_lieu"]
+    assert registry.names() == ["list_documents", "read_document", "create_document", "edit_document"]
 
 
 async def test_create_read_edit_flow_queues_files_and_counts_limit(tmp_path, tool):
     settings, registry = tool()
     ctx = ctx_for(tmp_path)
-    made = await registry.call("tao_tai_lieu", {"ten": "bao-cao", "noi_dung": MD, "chu_thich": "Của bạn"}, ctx)
-    assert made["ok"] and made["ten"] == "bao-cao.docx"
+    made = await registry.call("create_document", {"name": "bao-cao", "content": MD, "caption": "Của bạn"}, ctx)
+    assert made["ok"] and made["name"] == "bao-cao.docx"
     (queued,) = ctx.outbox
     assert isinstance(queued, OutgoingFile) and queued.caption == "Của bạn"
     assert queued.path == tmp_path / "huts" / "chat-1" / "docs" / "bao-cao.docx"
 
-    assert (await registry.call("ds_tai_lieu", {}, ctx))["tai_lieu"][0]["ten"] == "bao-cao.docx"
-    read = await registry.call("doc_tai_lieu", {"ten": "bao-cao.docx"}, ctx)
-    assert "# Báo cáo" in read["noi_dung"]
+    assert (await registry.call("list_documents", {}, ctx))["tai_lieu"][0]["name"] == "bao-cao.docx"
+    read = await registry.call("read_document", {"name": "bao-cao.docx"}, ctx)
+    assert "# Báo cáo" in read["content"]
 
-    edited = await registry.call("sua_tai_lieu", {"ten": "bao-cao.docx", "thao_tac": "thay_the", "tim": "Báo cáo", "thay": "Tổng kết"}, ctx)
+    edited = await registry.call("edit_document", {"name": "bao-cao.docx", "action": "replace", "find": "Báo cáo", "replace": "Tổng kết"}, ctx)
     assert edited["ok"] and edited["so_cho_da_thay"] == 1 and len(ctx.outbox) == 2
-    assert "# Tổng kết" in (await registry.call("doc_tai_lieu", {"ten": "bao-cao.docx"}, ctx))["noi_dung"]
+    assert "# Tổng kết" in (await registry.call("read_document", {"name": "bao-cao.docx"}, ctx))["content"]
     assert DailyCounter(settings.data_dir / "doc_usage.txt").today() == 2  # đọc không tính
 
-    await registry.call("sua_tai_lieu", {"ten": "bao-cao.docx", "thao_tac": "hoan_tac", "gui_lai": False}, ctx)
-    assert "# Báo cáo" in (await registry.call("doc_tai_lieu", {"ten": "bao-cao.docx"}, ctx))["noi_dung"]
+    await registry.call("edit_document", {"name": "bao-cao.docx", "action": "undo", "send": False}, ctx)
+    assert "# Báo cáo" in (await registry.call("read_document", {"name": "bao-cao.docx"}, ctx))["content"]
     assert len(ctx.outbox) == 2 and DailyCounter(settings.data_dir / "doc_usage.txt").today() == 2
 
 
 async def test_create_never_overwrites_and_supports_markdown(tmp_path, tool):
     _, registry = tool()
     ctx = ctx_for(tmp_path)
-    first = await registry.call("tao_tai_lieu", {"ten": "ghi-chu", "dinh_dang": "md", "noi_dung": "# a"}, ctx)
-    second = await registry.call("tao_tai_lieu", {"ten": "ghi-chu.md", "noi_dung": "# b"}, ctx)
-    assert first["ten"] == "ghi-chu.md" and second["ten"] == "ghi-chu-2.md"
+    first = await registry.call("create_document", {"name": "ghi-chu", "format": "md", "content": "# a"}, ctx)
+    second = await registry.call("create_document", {"name": "ghi-chu.md", "content": "# b"}, ctx)
+    assert first["name"] == "ghi-chu.md" and second["name"] == "ghi-chu-2.md"
     assert (tmp_path / "huts" / "chat-1" / "docs" / "ghi-chu.md").read_text(encoding="utf-8") == "# a"
 
 
 async def test_chats_are_isolated_and_names_cannot_escape(tmp_path, tool):
     _, registry = tool()
     a, b = ctx_for(tmp_path, "chat-a"), ctx_for(tmp_path, "chat-b")
-    await registry.call("tao_tai_lieu", {"ten": "rieng", "noi_dung": "bí mật"}, a)
-    assert "error" in await registry.call("doc_tai_lieu", {"ten": "rieng.docx"}, b)
-    assert (await registry.call("ds_tai_lieu", {}, b))["tai_lieu"] == []
+    await registry.call("create_document", {"name": "rieng", "content": "bí mật"}, a)
+    assert "error" in await registry.call("read_document", {"name": "rieng.docx"}, b)
+    assert (await registry.call("list_documents", {}, b))["tai_lieu"] == []
     secret = tmp_path / "secret.md"
     secret.write_text("x")
-    assert "error" in await registry.call("doc_tai_lieu", {"ten": "../../../secret.md"}, a)
-    assert "error" in await registry.call("doc_tai_lieu", {"ten": "x.py"}, a)
+    assert "error" in await registry.call("read_document", {"name": "../../../secret.md"}, a)
+    assert "error" in await registry.call("read_document", {"name": "x.py"}, a)
 
 
 async def test_limits_and_errors_do_not_queue_or_count(tmp_path, tool):
     settings, registry = tool(USER_DOCS_PER_HOUR="1")
     ctx = ctx_for(tmp_path)
-    assert "error" in await registry.call("tao_tai_lieu", {"ten": "x", "noi_dung": "   "}, ctx)
-    assert "error" in await registry.call("sua_tai_lieu", {"ten": "khong-co.docx", "thao_tac": "ghi_de", "noi_dung": "x"}, ctx)
+    assert "error" in await registry.call("create_document", {"name": "x", "content": "   "}, ctx)
+    assert "error" in await registry.call("edit_document", {"name": "khong-co.docx", "action": "overwrite", "content": "x"}, ctx)
     assert not ctx.outbox and DailyCounter(settings.data_dir / "doc_usage.txt").today() == 0
 
-    assert (await registry.call("tao_tai_lieu", {"ten": "x", "noi_dung": "a"}, ctx))["ok"]
-    refused = await registry.call("tao_tai_lieu", {"ten": "y", "noi_dung": "b"}, ctx)
+    assert (await registry.call("create_document", {"name": "x", "content": "a"}, ctx))["ok"]
+    refused = await registry.call("create_document", {"name": "y", "content": "b"}, ctx)
     assert "1 giờ" in refused["error"] and len(ctx.outbox) == 1
 
-    missing = await registry.call("sua_tai_lieu", {"ten": "x.docx", "thao_tac": "thay_the", "tim": "không có", "thay": ""}, ctx_for(tmp_path, user="user-2"))
+    missing = await registry.call("edit_document", {"name": "x.docx", "action": "replace", "find": "không có", "replace": ""}, ctx_for(tmp_path, user="user-2"))
     assert "Không thấy" in missing["error"]

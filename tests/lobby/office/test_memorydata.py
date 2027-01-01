@@ -66,7 +66,7 @@ def test_tool_reads_only_own_chat_and_filters_keyword(tmp_path):
 
     res = _read({}, ToolContext("g1", "u", "An", False, huts_dir=tmp_path / "huts"))
     assert res["count"] == 2 and all("nhóm khác" not in m for m in res["messages"])
-    res = _read({"tu_khoa": "lau"}, ToolContext("g1", "u", "An", False, huts_dir=tmp_path / "huts"))
+    res = _read({"keyword": "lau"}, ToolContext("g1", "u", "An", False, huts_dir=tmp_path / "huts"))
     assert res["count"] == 1 and "Bình: 7h tối hẹn ở quán Lẩu" in res["messages"][0]
     assert "error" in _read({}, ToolContext("g1", "u", "An", False, None, None))
 

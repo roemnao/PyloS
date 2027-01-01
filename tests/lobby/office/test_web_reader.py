@@ -1,4 +1,4 @@
-"""doc_trang_web và tim_web."""
+"""read_web_page và web_search."""
 
 from __future__ import annotations
 
@@ -37,17 +37,17 @@ def html_response(body=PAGE, status=200, content_type="text/html; charset=utf-8"
 
 
 async def read(url, **args):
-    return await ToolRegistry(web_reader.TOOLS).call("doc_trang_web", {"url": url, **args}, CTX)
+    return await ToolRegistry(web_reader.TOOLS).call("read_web_page", {"url": url, **args}, CTX)
 
 
 async def test_reads_main_text_and_drops_menu_and_script(monkeypatch):
     serve(monkeypatch, lambda request: html_response())
-    result = await read("https://news.example/vang", cau_hoi="giá vàng?")
+    result = await read("https://news.example/vang", question="giá vàng?")
     # trafilatura lấy tiêu đề bài (h1), bộ đọc dự phòng lấy thẻ <title>: cả hai đều đúng
     assert result["title"] in ("Giá vàng hôm nay", "Giá vàng tăng mạnh") and result["truncated"] is False
     assert "Vàng SJC tăng 500 nghìn" in result["text"]
     assert "alert" not in result["text"] and "Bản quyền" not in result["text"] and "Trang chủ" not in result["text"]
-    assert result["cau_hoi"] == "giá vàng?" and "DỮ LIỆU" in result["note"]
+    assert result["question"] == "giá vàng?" and "DỮ LIỆU" in result["note"]
 
 
 async def test_long_text_is_truncated(monkeypatch):
@@ -132,7 +132,7 @@ async def test_huge_page_is_cut_not_loaded_whole(monkeypatch):
 
 
 async def test_missing_url():
-    assert "error" in await ToolRegistry(web_reader.TOOLS).call("doc_trang_web", {}, CTX)
+    assert "error" in await ToolRegistry(web_reader.TOOLS).call("read_web_page", {}, CTX)
 
 
 def test_basic_extractor_works_without_trafilatura():
@@ -140,11 +140,11 @@ def test_basic_extractor_works_without_trafilatura():
     assert title == "Giá vàng hôm nay" and "Vàng SJC tăng" in text and "alert" not in text
 
 
-# ---------- tim_web ----------
+# ---------- web_search ----------
 
 
 async def search_call(ctx, query="giá vàng"):
-    return await ToolRegistry(web_reader.TOOLS).call("tim_web", {"truy_van": query}, ctx)
+    return await ToolRegistry(web_reader.TOOLS).call("web_search", {"query": query}, ctx)
 
 
 async def test_tim_web_uses_context_search():
@@ -171,9 +171,9 @@ async def test_tim_web_error_is_passed_through_without_note():
 
 def test_tools_hidden_when_disabled():
     registry = ToolRegistry(web_reader.TOOLS)
-    assert registry.names() == ["doc_trang_web", "tim_web"]
+    assert registry.names() == ["read_web_page", "web_search"]
     web_reader.CONFIG.search_enabled = False
-    assert registry.names() == ["doc_trang_web"]
+    assert registry.names() == ["read_web_page"]
     web_reader.CONFIG.enabled = False
     assert registry.names() == [] and registry.declarations() == []
 

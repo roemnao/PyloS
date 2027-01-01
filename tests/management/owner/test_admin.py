@@ -315,7 +315,7 @@ def test_tools_list_has_only_builtin_tools_by_default(client):
     from pylos.residential.residents.pylos import discover
 
     names = [t["name"] for t in client.get("/api/tools", headers=AUTH).json()["tools"]]
-    assert names == discover().names() and "doc_memorydata" in names
+    assert names == discover().names() and "read_chat_history" in names
 
 
 def test_bot_control_uses_gateway(client, monkeypatch):

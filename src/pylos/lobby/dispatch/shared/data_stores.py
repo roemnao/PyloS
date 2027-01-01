@@ -312,7 +312,7 @@ def aimed_at(record: dict[str, Any], names: dict[str, str]) -> str:
 
 
 def memory_line(record: dict[str, Any], bot: str = "Trợ lý", limit: int = 500, names: dict[str, str] | None = None) -> str:
-    """Một tin memorydata thành dòng "[dd/mm HH:MM] Tên: nội dung" (cho tool doc_memorydata và bản tóm tắt).
+    """Một tin memorydata thành dòng "[dd/mm HH:MM] Tên: nội dung" (cho tool read_chat_history và bản tóm tắt).
 
     Có `names` ({uid: tên}) thì ghi cả người nghe: "Tên → Người nghe: nội dung"."""
     when = datetime.fromtimestamp(int(record.get("t") or 0) / 1000, VN_TZ).strftime("%d/%m %H:%M")
@@ -353,7 +353,7 @@ class MemoryDataStore:
     (archive_plan + archive). File ngày cũ chưa chuyển được (AI lỗi) vẫn được đọc như thường. memorydata.txt kiểu cũ
     (trước khi chia theo ngày) được coi là file ngày cũ.
 
-    Khác HistoryStore (session gửi cho Gemini, chỉ có tin qua lọc). Bot đọc file này qua tool doc_memorydata.
+    Khác HistoryStore (session gửi cho Gemini, chỉ có tin qua lọc). Bot đọc file này qua tool read_chat_history.
     """
 
     def __init__(self, huts_dir: Path, keep: int = 5000, today: Callable[[], date] | None = None) -> None:
@@ -605,7 +605,7 @@ class UsageStore:
 
 
 class DailyCounter:
-    """web_search_usage.txt: bộ đếm theo ngày Việt Nam (lượt tim_web trong ngày, có giới hạn WEB_SEARCH_PER_DAY).
+    """web_search_usage.txt: bộ đếm theo ngày Việt Nam (lượt web_search trong ngày, có giới hạn WEB_SEARCH_PER_DAY).
 
     Đọc/ghi file mỗi lần, như UsageStore, để bot và trang "Chat thử" cùng đếm."""
 

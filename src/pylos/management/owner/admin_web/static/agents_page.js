@@ -3,7 +3,7 @@
 // Trang "Agent" (quản lý từng agent) và "Nhóm agent" (nhóm chat của họ).
 // Nạp trước admin_page.js: các hàm h, fill, api, toast... nằm ở đó và chỉ được gọi khi mở trang.
 
-const TOOL_LABELS = { tim_web: "Tìm web", doc_trang_web: "Đọc trang web" };
+const TOOL_LABELS = { web_search: "Tìm web", read_web_page: "Đọc trang web" };
 const THINKING_LABELS = { low: "Ít (nhanh, rẻ)", medium: "Vừa", high: "Kỹ (chậm, tốn token)" };
 
 // Báo lại khi còn thay đổi chưa lưu ở bất kỳ ô nào của trang (state.dirty chỉ giữ được một hàm).

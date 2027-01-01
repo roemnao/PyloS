@@ -97,11 +97,11 @@ async def test_tools_only_exist_while_a_project_is_active(store, settings):
     assert not [n for n in discover().names() if n.startswith("du_an_")]  # người dùng Zalo không bao giờ thấy
     store.update("game-ran", active=True)
     kit, ctx = ToolRegistry(agent_kit.tools(settings, KHOA)), ToolContext("agents-room", "khoa", "Khoa", False)
-    done = await kit.call("du_an_ghi", {"nhanh": "khoa/x", "file": "index.html", "noi_dung": "<p>chào", "ghi_chu": "trang đầu"}, ctx)
-    assert done["ok"] and "error" in await kit.call("du_an_gop", {"nhanh": "khoa/x"}, ctx)
-    assert (await kit.call("du_an_doc", {"file": "index.html", "nhanh": "khoa/x"}, ctx))["noi_dung"] == "<p>chào"
+    done = await kit.call("project_write", {"branch": "khoa/x", "file": "index.html", "content": "<p>chào", "message": "trang đầu"}, ctx)
+    assert done["ok"] and "error" in await kit.call("project_merge", {"branch": "khoa/x"}, ctx)
+    assert (await kit.call("project_read", {"file": "index.html", "branch": "khoa/x"}, ctx))["content"] == "<p>chào"
     store.update("game-ran", active=False)
-    assert "error" in await kit.call("du_an_ghi", {"nhanh": "khoa/x", "file": "a.txt", "noi_dung": "x"}, ctx)
+    assert "error" in await kit.call("project_write", {"branch": "khoa/x", "file": "a.txt", "content": "x"}, ctx)
 
 
 def test_projects_travel_with_the_bot(store, settings, tmp_path, monkeypatch):
@@ -138,7 +138,7 @@ def test_github_pushes_branches_and_opens_a_pull_request(store, settings, tmp_pa
         store.update("game-ran", github="roemnao/PyloS")
     store.update("game-ran", github="https://github.com/a/b.git", active=True)
     assert store.get("game-ran")["github"] == "a/b"
-    assert "du_an_gop" not in [t.name for t in agent_kit.tools(settings, KHOA)]  # chủ gộp trên GitHub
+    assert "project_merge" not in [t.name for t in agent_kit.tools(settings, KHOA)]  # chủ gộp trên GitHub
     put(store, "a.txt", "x")
     with pytest.raises(ProjectError, match="Đồng bộ"):
         github.open_pr(store, "game-ran", "khoa/viec", "t", "b", "Khoa")

@@ -53,3 +53,10 @@ async def test_an_endless_loop_does_not_hang_the_bot(tmp_path, browser, monkeypa
     monkeypatch.setattr(play_test, "TOTAL_SECONDS", 4)
     report = await play_test.play(make(tmp_path, js="while (true) {}"), "game", "khoa/thu", [])
     assert any("treo" in e or "tiếp" in e for e in report["loi_js"])
+
+
+async def test_a_browser_that_will_not_start_says_why(tmp_path, monkeypatch):
+    pytest.importorskip("playwright")
+    monkeypatch.setenv("PYLOS_CHROMIUM", str(tmp_path / "khong-co"))
+    with pytest.raises(play_test.PlayTestUnavailable, match="khong-co"):
+        await play_test.play(make(tmp_path), "game", "khoa/thu", [])

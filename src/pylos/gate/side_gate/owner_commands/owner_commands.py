@@ -19,13 +19,13 @@ COMMANDS = ("help", "mode", "model", "allow", "deny", "status", "reset", "id", "
 HELP_LINES: tuple[tuple[str, str, str], ...] = (
     (BASIC, "/help", "danh sách lệnh bạn dùng được"),
     (BASIC, "/id", "xem chat id và user id"),
-    (BASIC, "/vaitro", "xem vai trò của bạn trong nhóm này"),
+    (BASIC, "/role", "xem vai trò của bạn trong nhóm này"),
     (BASIC, "/leader", "xem ai là leader của nhóm này"),
-    (BASIC, "/team", "xem các đội của nhóm; /team tên: xem thành viên đội"),
+    (BASIC, "/team", "xem các đội của nhóm; /team name: xem thành viên đội"),
     (LEADER, "/add leader @a @b", "cho a, b làm leader (giao việc được) trong nhóm này"),
-    (LEADER, "/team tên @a @b", "tạo đội hoặc thêm người vào đội"),
-    (LEADER, "/team tên bo @a", "bỏ người khỏi đội"),
-    (LEADER, "/team xoa tên", "xoá đội"),
+    (LEADER, "/team name @a @b", "tạo đội hoặc thêm người vào đội"),
+    (LEADER, "/team name remove @a", "bỏ người khỏi đội"),
+    (LEADER, "/team delete name", "xoá đội"),
     (OWNER, "/remove leader @a", "gỡ leader"),
     (OWNER, "/leader all | /leader off", "cả nhóm là leader | xoá hết leader"),
     (OWNER, "/mode all | /mode default", "bộ lọc AI | chỉ trả lời khi được gọi (/bot, @tag, tên bot)"),
@@ -229,7 +229,7 @@ class CommandHandler:
         state = self.groups.get(chat_id)
         if not arg:
             if not state.teams:
-                return "Nhóm này chưa có đội. Leader tạo bằng /team tên @a @b."
+                return "Nhóm này chưa có đội. Leader tạo bằng /team name @a @b."
             return "Các đội: " + "; ".join(
                 f"{t['name']} ({len(t['members'])})" for t in state.teams.values()) + "."
         name, _, rest = arg.partition(" ")
@@ -237,7 +237,7 @@ class CommandHandler:
         label = lambda uids: ", ".join(members.get(u) or u for u in uids) or "chưa có ai"  # noqa: E731
         if name in ("xoa", "xoá", "xóa", "delete"):
             if not rest:
-                return "Thiếu tên đội: /team xoa tên."
+                return "Thiếu tên đội: /team delete name."
             return f"Đã xoá đội {rest}." if self.groups.delete_team(chat_id, rest) else f"Không có đội {rest}."
         if not rest:
             found = self.groups.team_members(chat_id, name)

@@ -35,9 +35,10 @@ class PlayTestUnavailable(Exception):
     pass
 
 
-def install_hint() -> str:
+def install_hint(cause: str = "") -> str:
     user = getpass.getuser() if hasattr(os, "getuid") else "<user chạy bot>"
-    return (f"Chưa chạy thử được vì máy chủ chưa cài trình duyệt. Chủ cần chạy trên máy chủ (một lần): "
+    why = f" Lỗi gặp phải: {cause[:400]}." if cause else ""
+    return (f"Chưa chạy thử được vì trình duyệt trên máy chủ chưa dùng được.{why} Chủ cần chạy trên máy chủ (một lần): "
             f"(1) uv pip install --python {sys.executable} playwright  (2) sudo {sys.executable} -m playwright install-deps chromium  "
             f"(3) sudo -u {user} {sys.executable} -m playwright install chromium")
 
@@ -58,7 +59,8 @@ async def _launch(api: Any) -> Any:
         try:
             browser = await api.chromium.launch(executable_path=path, args=ARGS)
         except Exception:  # noqa: BLE001
-            raise PlayTestUnavailable(install_hint()) from first
+            lines = [line.strip() for line in str(first).splitlines() if line.strip(" ╔╗╚╝═║")]
+            raise PlayTestUnavailable(install_hint(" | ".join(lines[:4]))) from first
         log.warning("Chromium chạy không có sandbox (%s)", str(first).splitlines()[0][:200])
         return browser
 
@@ -70,8 +72,8 @@ async def play(store: Projects, project: str, branch: str, actions: list[Any]) -
         raise ProjectError(f"Nhánh {branch} không có index.html ở thư mục gốc.")
     try:
         from playwright.async_api import async_playwright
-    except ImportError:
-        raise PlayTestUnavailable(install_hint()) from None
+    except ImportError as exc:
+        raise PlayTestUnavailable(install_hint(f"chưa có thư viện playwright ({exc})")) from None
     report: dict[str, Any] = {"nhanh": branch, "man_hinh": f"{WIDTH}x{HEIGHT} (điện thoại, cảm ứng)", "loi_js": [], "canh_bao": [],
                               "thao_tac": []}
 
@@ -113,11 +115,11 @@ async def play(store: Projects, project: str, branch: str, actions: list[Any]) -
         touch = await context.new_cdp_session(page)
         for index, action in enumerate(actions[:MAX_ACTIONS], 1):
             action = action if isinstance(action, dict) else {}
-            kind = str(action.get("loai") or "cham")
+            kind = str(action.get("type") or "tap")
             x, y = _percent(action.get("x"), WIDTH), _percent(action.get("y"), HEIGHT)
-            if kind == "cho":
-                await page.wait_for_timeout(int(min(5.0, max(0.1, float(action.get("giay") or 1))) * 1000))
-            elif kind == "vuot":
+            if kind == "wait":
+                await page.wait_for_timeout(int(min(5.0, max(0.1, float(action.get("seconds") or 1))) * 1000))
+            elif kind == "swipe":
                 x2, y2 = _percent(action.get("x2"), WIDTH), _percent(action.get("y2"), HEIGHT)
                 await touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
                 for step in range(1, 9):
@@ -129,7 +131,7 @@ async def play(store: Projects, project: str, branch: str, actions: list[Any]) -
                 await page.touchscreen.tap(x, y)
             await page.wait_for_timeout(300)
             now = await page.screenshot()
-            report["thao_tac"].append({"buoc": index, "loai": kind, "man_hinh_doi": now != last})
+            report["thao_tac"].append({"buoc": index, "type": kind, "man_hinh_doi": now != last})
             last = now
         report["chu_tren_man_hinh"] = (await page.evaluate("() => document.body ? document.body.innerText : ''"))[:600]
 

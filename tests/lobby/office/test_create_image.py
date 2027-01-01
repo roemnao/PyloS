@@ -1,4 +1,4 @@
-"""Tạo ảnh: nhà cung cấp Cloudflare, ModelCalls.generate_image, tool tao_anh và hạn mức ảnh."""
+"""Tạo ảnh: nhà cung cấp Cloudflare, ModelCalls.generate_image, tool create_image và hạn mức ảnh."""
 
 from __future__ import annotations
 
@@ -160,7 +160,7 @@ def test_image_limit_zero_means_unlimited_and_failed_runs_cost_nothing(tmp_path)
     assert limit.check("a") is None and limit.check("a") is None  # check không ghi
 
 
-# ---------- tool tao_anh ----------
+# ---------- tool create_image ----------
 
 class FakeCalls:
     def __init__(self, result=None, error=None, known=("@cf/flux",)):
@@ -199,9 +199,9 @@ def ctx_for(tmp_path):
 async def test_tool_creates_saves_and_queues_the_image(tmp_path, tool):
     calls = FakeCalls(ImageResult(PNG, "image/png", "@cf/flux"))
     settings, registry = tool(calls, IMAGE_STEPS="5")
-    assert registry.names() == ["tao_anh"]
+    assert registry.names() == ["create_image"]
     ctx = ctx_for(tmp_path)
-    reply = await registry.call("tao_anh", {"prompt": "  a cat  ", "caption": "Mèo nè"}, ctx)
+    reply = await registry.call("create_image", {"prompt": "  a cat  ", "caption": "Mèo nè"}, ctx)
     assert reply["ok"] is True
     prompt, model, kwargs = calls.requests[0]
     assert (prompt, model) == ("a cat", "@cf/flux") and kwargs["steps"] == 5 and kwargs["fallbacks"] == ("@cf/fb",)
@@ -217,20 +217,20 @@ async def test_tool_is_hidden_when_off_or_without_a_usable_key(tmp_path, tool):
     _, registry = tool(FakeCalls(known=()))  # model của nhiệm vụ image chưa có key
     assert registry.names() == []
     _, registry = tool(FakeCalls())
-    assert registry.names() == ["tao_anh"]
+    assert registry.names() == ["create_image"]
 
 
 async def test_tool_reports_errors_and_limits_without_queueing_or_counting(tmp_path, tool):
     calls = FakeCalls(error=ModelCallError("hết hạn mức"))
     settings, registry = tool(calls, USER_IMAGES_PER_HOUR="1")
     ctx = ctx_for(tmp_path)
-    assert "hết hạn mức" in (await registry.call("tao_anh", {"prompt": "x"}, ctx))["error"]
+    assert "hết hạn mức" in (await registry.call("create_image", {"prompt": "x"}, ctx))["error"]
     assert not ctx.outbox and DailyCounter(settings.data_dir / "image_usage.txt").today() == 0
-    assert (await registry.call("tao_anh", {"prompt": ""}, ctx))["error"] == "Thiếu prompt."
+    assert (await registry.call("create_image", {"prompt": ""}, ctx))["error"] == "Thiếu prompt."
 
     calls.error, calls.result = None, ImageResult(PNG, "image/png", "@cf/flux")
-    assert (await registry.call("tao_anh", {"prompt": "x"}, ctx))["ok"] is True
-    refused = await registry.call("tao_anh", {"prompt": "y"}, ctx)
+    assert (await registry.call("create_image", {"prompt": "x"}, ctx))["ok"] is True
+    refused = await registry.call("create_image", {"prompt": "y"}, ctx)
     assert "1 giờ" in refused["error"] and len(ctx.outbox) == 1 and len(calls.requests) == 2
 
 
@@ -252,6 +252,6 @@ async def test_cloudflare_nsfw_false_positive_asks_the_model_to_rephrase(tmp_pat
     _, registry = tool(FakeCalls(error=info.value))
     ctx = ctx_for(tmp_path)
     with caplog.at_level("WARNING"):
-        reply = await registry.call("tao_anh", {"prompt": "a ripe yellow banana"}, ctx)
+        reply = await registry.call("create_image", {"prompt": "a ripe yellow banana"}, ctx)
     assert "Viết lại prompt" in reply["goi_y"] and not ctx.outbox
-    assert "tao_anh lỗi" in caplog.text  # có log để tra khi lỗi chỉ về model
+    assert "create_image lỗi" in caplog.text  # có log để tra khi lỗi chỉ về model

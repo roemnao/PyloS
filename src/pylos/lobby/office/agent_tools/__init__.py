@@ -22,14 +22,14 @@ log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class OutgoingImage:
-    """Ảnh bot vừa tạo, chờ gửi kèm câu trả lời (tool tao_anh thêm vào ToolContext.outbox)."""
+    """Ảnh bot vừa tạo, chờ gửi kèm câu trả lời (tool create_image thêm vào ToolContext.outbox)."""
     path: Path
     caption: str = ""
 
 
 @dataclass(frozen=True)
 class OutgoingFile:
-    """Tệp tài liệu bot vừa tạo / sửa, chờ gửi kèm câu trả lời (tool tao_tai_lieu, sua_tai_lieu)."""
+    """Tệp tài liệu bot vừa tạo / sửa, chờ gửi kèm câu trả lời (tool create_document, edit_document)."""
     path: Path
     caption: str = ""
 
@@ -54,11 +54,11 @@ class ToolContext:
     can_assign: bool = False  # leader hoặc owner: được giao lịch cho người khác (basic chỉ thêm lịch cho chính mình)
     role: str = "basic"  # basic | leader | owner (core/roles.py)
     teams: dict[str, list[str]] = field(default_factory=dict)  # {tên đội đã fold: [uid]} của nhóm này
-    # Tìm web bằng Gemini (Bot gắn vào, đã đếm giới hạn ngày). None: không tìm được (tool tim_web báo lỗi).
+    # Tìm web bằng Gemini (Bot gắn vào, đã đếm giới hạn ngày). None: không tìm được (tool web_search báo lỗi).
     web_search: Callable[[str], Awaitable[dict[str, Any]]] | None = None
     # Gemini xem video YouTube (url, câu hỏi) -> {"summary"} hoặc {"error"}. None: chỉ lấy tiêu đề video.
     video_reader: Callable[[str, str], Awaitable[dict[str, Any]]] | None = None
-    # Nhờ agent khác (tên, yêu cầu) -> {"agent", "answer"} hoặc {"error"}. None: lượt này không nhờ được (tool goi_agent).
+    # Nhờ agent khác (tên, yêu cầu) -> {"agent", "answer"} hoặc {"error"}. None: lượt này không nhờ được (tool ask_agent).
     call_agent: Callable[[str, str], Awaitable[dict[str, Any]]] | None = None
     # Ảnh tool tạo ra trong lượt này; Bot gửi vào chat sau khi model trả lời (list nên thêm được dù dataclass frozen).
     outbox: list[OutgoingImage | OutgoingFile] = field(default_factory=list)
@@ -84,6 +84,32 @@ class Tool:
         return self.enabled is None or bool(self.enabled())
 
 
+# Tên tiếng Việt trước đây -> tên hiện tại. Dữ liệu trên máy (danh sách tool của agent, nhãn trong nhật ký nhóm, SOUL.md chủ tự viết)
+# vẫn còn tên cũ nên chỗ nào đọc tên tool từ dữ liệu hay từ model đều đi qua `current_names`. Không xoá bảng này.
+OLD_NAMES: dict[str, tuple[str, ...]] = {
+    "tim_web": ("web_search",), "doc_trang_web": ("read_web_page",), "goi_agent": ("ask_agent",), "tao_anh": ("create_image",),
+    "ds_tai_lieu": ("list_documents",), "doc_tai_lieu": ("read_document",), "tao_tai_lieu": ("create_document",),
+    "sua_tai_lieu": ("edit_document",), "ghi_khai_niem": ("save_term",), "doc_memorydata": ("read_chat_history",),
+    "ghi_nho": ("remember",), "nhan_nhom": ("post_to_group",), "lich_cua_toi": ("my_schedule", "my_events"),
+    "du_an_xem": ("project_view",), "du_an_doc": ("project_read",), "du_an_ghi": ("project_write",), "du_an_sua": ("project_edit",),
+    "du_an_xoa": ("project_delete",), "du_an_so_sanh": ("project_diff",), "du_an_gop": ("project_merge",),
+    "du_an_chay_thu": ("project_play_test",), "du_an_gui_pr": ("project_open_pr",), "du_an_dong_bo": ("project_sync",),
+    "kiem_tra_tin": ("check_messages",), "go_tin_gia": ("remove_fake_message",),
+    "them_lich_hen": ("add_appointment",), "them_viec": ("add_task",), "xem_lich": ("view_agenda",), "danh_sach_viec": ("list_tasks",),
+    "xong_viec": ("complete_task",), "giao_lich": ("assign_event",), "sua_lich": ("update_event",), "huy_lich": ("cancel_event",),
+    "lich_da_giao": ("assigned_events",),
+}
+
+
+def current_names(names: Any) -> list[str]:
+    """Đổi tên tool cũ sang tên hiện tại (giữ nguyên hậu tố " (lỗi)" của nhãn trong nhật ký)."""
+    found: list[str] = []
+    for name in names or ():
+        base, mark, rest = str(name).partition(" ")
+        found.extend(new + mark + rest for new in OLD_NAMES.get(base, (base,)))
+    return found
+
+
 class ToolRegistry:
     def __init__(self, tools: list[Tool] | None = None) -> None:
         self._tools: dict[str, Tool] = {}
@@ -103,7 +129,8 @@ class ToolRegistry:
 
     def only(self, names: tuple[str, ...]) -> ToolRegistry:
         """Bộ tool chỉ gồm các tên này: agent trong nhóm chỉ được dùng tool chủ cho phép."""
-        return ToolRegistry([tool for name, tool in self._tools.items() if name in names])
+        wanted = set(current_names(names))
+        return ToolRegistry([tool for name, tool in self._tools.items() if name in wanted])
 
     def watch(self, names: tuple[str, ...], seen: set[str]) -> ToolRegistry:
         """Bản sao của bộ tool: tool nào trong `names` chạy không lỗi thì ghi tên vào `seen`."""
@@ -128,7 +155,7 @@ class ToolRegistry:
 
     async def call(self, name: str, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         """Luôn trả về dict để đưa lại cho model; lỗi cũng được báo cho model thay vì làm sập."""
-        tool = self._tools.get(name)
+        tool = self._tools.get(name) or next((self._tools[n] for n in current_names([name]) if n in self._tools), None)
         if tool is None or not tool.active:
             return {"error": f"Không có tool tên {name}"}
         if tool.owner_only and not ctx.is_owner:

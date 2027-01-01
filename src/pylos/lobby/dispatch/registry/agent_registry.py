@@ -14,6 +14,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from pylos.lobby.office.agent_tools import current_names
 from pylos.lobby.dispatch.shared.config import THINKING_LEVELS, Settings
 from pylos.lobby.dispatch.shared.text_files import JsonObjectFile, atomic_write_text
 from pylos.lobby.dispatch.shared.userdata_paths import AGENTS_FILE
@@ -23,7 +24,7 @@ OWNER_ID = "owner"  # chủ hệ thống nhắn vào nhóm agent từ trang qu�
 # Không đặt cho agent được: căn hộ của bot lọc và các tên có nghĩa riêng trong nhóm.
 RESERVED_IDS = {"filter", "main", OWNER_ID, "system", "all", "agents", "con", "nul", "prn", "aux"}
 # Công cụ agent được dùng trong nhóm: chỉ đọc web, không đụng tới dữ liệu của người dùng Zalo.
-ROOM_TOOLS = ("tim_web", "doc_trang_web")
+ROOM_TOOLS = ("web_search", "read_web_page")
 MAX_AGENTS = 12
 MAX_DAILY_TOKENS = 5_000_000
 EDITABLE = ("name", "role", "aliases", "enabled", "model", "thinking", "tools", "autonomy", "grow", "daily_tokens")
@@ -60,7 +61,7 @@ DEFAULT_AGENTS = (
     AgentProfile(MAIN_ID, "Pylos", "trợ lý chính, nói chuyện với mọi người trên Zalo, nắm việc chung", ("Lila",),
                  tools=ROOM_TOOLS),
     AgentProfile("mira", "Mira", "tra cứu: tìm web, đọc bài, kiểm chứng số liệu và nguồn", tools=ROOM_TOOLS),
-    AgentProfile("khoa", "Khoa", "kỹ thuật: code, sửa lỗi, tính toán, phân tích có hệ thống", tools=("doc_trang_web",)),
+    AgentProfile("khoa", "Khoa", "kỹ thuật: code, sửa lỗi, tính toán, phân tích có hệ thống", tools=("read_web_page",)),
 )
 
 
@@ -98,7 +99,7 @@ def _parse(data: Any) -> AgentProfile | None:
         tuple(a for a in (_line(a, 30) for a in _strings(data.get("aliases"))[:8]) if a),
         bool(data.get("enabled", True)), _line(data.get("model"), 80),
         thinking if thinking in THINKING_LEVELS else "",
-        tuple(t for t in ROOM_TOOLS if t in _strings(data.get("tools"))),
+        tuple(t for t in ROOM_TOOLS if t in current_names(_strings(data.get("tools")))),
         bool(data.get("autonomy", True)), bool(data.get("grow", True)), _tokens(data.get("daily_tokens")))
 
 

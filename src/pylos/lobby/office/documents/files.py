@@ -54,7 +54,7 @@ def resolve(folder: Path, name: str) -> Path:
 def existing(folder: Path, name: str) -> Path:
     path = resolve(folder, name)
     if not path.is_file():
-        raise DocError(f"Không thấy tệp {path.name}. Gọi ds_tai_lieu để xem danh sách.")
+        raise DocError(f"Không thấy tệp {path.name}. Gọi list_documents để xem danh sách.")
     return path
 
 

@@ -22,8 +22,8 @@ def test_defaults_have_an_apartment_with_a_persona_in_git(registry):
 
 
 def test_create_update_remove(registry):
-    made = registry.create(name="Bé Na", role="viết lách", aliases=["Na"], tools=["tim_web", "giao_lich"])
-    assert (made.id, made.tools) == ("be_na", ("tim_web",))  # tool đụng dữ liệu người dùng bị bỏ
+    made = registry.create(name="Bé Na", role="viết lách", aliases=["Na"], tools=["web_search", "assign_event"])
+    assert (made.id, made.tools) == ("be_na", ("web_search",))  # tool đụng dữ liệu người dùng bị bỏ
     assert "viết lách" in registry.soul("be_na") and [a.id for a in registry.all()][-1] == "be_na"
     registry.update("be_na", {"enabled": False, "thinking": "sai", "id": "pylos"})
     assert registry.get("be_na").enabled is False and registry.get("be_na").thinking == ""

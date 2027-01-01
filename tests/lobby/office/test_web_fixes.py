@@ -1,4 +1,4 @@
-"""doc_trang_web với trang chặn bot và link YouTube; Brave Search."""
+"""read_web_page với trang chặn bot và link YouTube; Brave Search."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ def serve(monkeypatch, handler):
 
 
 async def read(url, ctx=CTX, **args):
-    return await ToolRegistry(web_reader.TOOLS).call("doc_trang_web", {"url": url, **args}, ctx)
+    return await ToolRegistry(web_reader.TOOLS).call("read_web_page", {"url": url, **args}, ctx)
 
 
 # ---------- trang chặn bot, User-Agent ----------
@@ -84,7 +84,7 @@ async def test_youtube_link_is_watched_by_gemini(monkeypatch):
         return {"summary": "Video kể về Gauss."}
 
     ctx = ToolContext("g", "u", "An", is_owner=False, video_reader=reader)
-    result = await read("https://youtube.com/shorts/z0qkD-fEu2k?si=x", ctx, cau_hoi="video nói gì?")
+    result = await read("https://youtube.com/shorts/z0qkD-fEu2k?si=x", ctx, question="video nói gì?")
     assert asked == [("https://www.youtube.com/watch?v=z0qkD-fEu2k", "video nói gì?")]
     assert result["title"] == "Thiên tài Gauss" and result["kenh"] == "Khai Sáng"
     assert result["noi_dung"] == "Video kể về Gauss."

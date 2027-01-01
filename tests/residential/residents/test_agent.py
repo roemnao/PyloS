@@ -426,7 +426,7 @@ def test_prompt_builder_without_files(tmp_path):
 
 
 def test_prompt_tells_model_the_sender_role(tmp_path):
-    tools = ["giao_lich"]
+    tools = ["assign_event"]
     basic = PromptBuilder(tmp_path).build(is_group=True, tool_names=tools, sender_role="basic")
     assert "basic-user" in basic and "CHÍNH HỌ" in basic
     leader = PromptBuilder(tmp_path).build(is_group=True, tool_names=tools, sender_role="leader", team_names=["Thiết kế"])

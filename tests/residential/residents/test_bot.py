@@ -654,10 +654,10 @@ def test_apply_settings_passes_new_keys_to_the_agents_model_calls(make_bot, agen
     assert agent.model_calls.updated is new and new.cloudflare_api_token == "cf-new"
 
 
-# ---------- gửi ảnh bot tạo (tool tao_anh -> ToolContext.outbox) ----------
+# ---------- gửi ảnh bot tạo (tool create_image -> ToolContext.outbox) ----------
 
 class ImageAgent:
-    """Giống FakeAgent nhưng như thể model vừa gọi tao_anh: đưa ảnh vào ctx.outbox rồi trả lời."""
+    """Giống FakeAgent nhưng như thể model vừa gọi create_image: đưa ảnh vào ctx.outbox rồi trả lời."""
 
     def __init__(self, paths, reply="đây nhé"):
         self.paths, self.reply_text = paths, reply
@@ -763,7 +763,7 @@ async def test_bot_reads_glossary_chosen_by_filter_and_tool_writes_it(make_bot, 
     assert "Trí nhớ dài hạn" not in agent.calls[-1][0]  # chưa ai giải thích
 
     ctx = ToolContext(GROUP, "user-1", "Thanh", False, huts_dir=bot.settings.huts_dir)
-    result = await discover().call("ghi_khai_niem", {"tu": "coin", "nghia": "điểm nội bộ của nhóm"}, ctx)
+    result = await discover().call("save_term", {"term": "coin", "meaning": "điểm nội bộ của nhóm"}, ctx)
     assert "ok" in result
 
     await bot.handle_payload(event("/bot còn mấy coin"))
@@ -791,19 +791,19 @@ async def test_word_is_saved_only_from_the_message_being_answered(tmp_path):
     def ctx(text):
         return ToolContext(GROUP, "u", "Thanh", False, huts_dir=tmp_path, message_text=text)
 
-    args = {"tu": "coin", "nghia": "Tiền tệ lưu hành nội bộ của Ban Công Nghệ, dùng mua tiên dược."}
-    old = await discover().call("ghi_khai_niem", args, ctx("ê còn mấy coin vậy m"))
+    args = {"term": "coin", "meaning": "Tiền tệ lưu hành nội bộ của Ban Công Nghệ, dùng mua tiên dược."}
+    old = await discover().call("save_term", args, ctx("ê còn mấy coin vậy m"))
     assert "Chưa ghi" in old["error"] and not list(tmp_path.rglob("glossary.md"))
     story = "để t kể: ban công nghệ dùng thứ tiền tệ lưu hành nội bộ gọi là coin để mua tiên dược"
-    assert "ok" in await discover().call("ghi_khai_niem", args, ctx(story))
+    assert "ok" in await discover().call("save_term", args, ctx(story))
 
 
 async def test_bot_is_reminded_to_save_when_a_message_explains_a_word(make_bot, agent):
     bot = make_bot(ALLOW_ALL_CHATS="true")
-    bot.tool_names = ["ghi_khai_niem"]
+    bot.tool_names = ["save_term"]
     await send(bot, event("/bot coin là tiền nội bộ của ban công nghệ"))
     system, turns, ctx = agent.calls[-1]
-    assert "ghi_khai_niem NGAY" in turns[-1].text and "coin là tiền" in ctx.message_text
-    assert "ghi_khai_niem NGAY" not in str(bot.history.recent(GROUP, 10))  # lời dặn không vào session
+    assert "save_term NGAY" in turns[-1].text and "coin là tiền" in ctx.message_text
+    assert "save_term NGAY" not in str(bot.history.recent(GROUP, 10))  # lời dặn không vào session
     await send(bot, event("/bot mai mấy giờ họp?"))
-    assert "ghi_khai_niem NGAY" not in agent.calls[-1][1][-1].text
+    assert "save_term NGAY" not in agent.calls[-1][1][-1].text
